@@ -115,7 +115,22 @@ function openPage(id){document.querySelectorAll(".page").forEach(x=>x.classList.
 function goHome(){openPage("homePage")}
 function openProfile(){openPage("profilePage")}
 async function createAnonymousAccount(){try{const d=await api("/api/account",{method:"POST",body:JSON.stringify({})});localStorage.setItem("bd_session",d.sessionToken);setAccount(d.account);return true}catch(e){toast("Could not create account. Please check your internet connection.");return false}}
-async function load(){setLogo();try{const d=await api("/api/account/me");setAccount(d.account)}catch{localStorage.removeItem("bd_session");await createAnonymousAccount()}}
+async function load(){
+ setLogo();
+ const session=localStorage.getItem("bd_session");
+ if(!session){await createAnonymousAccount();return}
+ try{
+  const d=await api("/api/account/me");
+  setAccount(d.account);
+ }catch(e){
+  if(/session expired|account not found|authentication/i.test(String(e.message||""))){
+   localStorage.removeItem("bd_session");
+   await createAnonymousAccount();
+  }else{
+   toast("Could not load your account. Please try again.");
+  }
+ }
+}
 $("tapBtn").onclick=async()=>{
  if(tapUiCount===null)tapUiCount=Number(account?.dailyTapCount||0);
  if(tapUiCount>=100){modal("Daily Tap Limit","You have completed 100 taps today. Your tap limit resets tomorrow.");return}
