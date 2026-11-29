@@ -39,7 +39,7 @@ function accountId(req){return verifyToken(req.headers["x-account-token"])}
 function requireAdmin(req,res,next){const t=String(req.headers["x-admin-token"]||"");const exp=sign("admin:"+ADMIN_PASSWORD);try{if(!t||t.length!==exp.length||!crypto.timingSafeEqual(Buffer.from(t),Buffer.from(exp)))return res.status(401).json({ok:false,error:"Admin authentication required."});next()}catch{return res.status(401).json({ok:false,error:"Admin authentication required."})}}
 
 async function ensureDaily(id){
- await pool.query(`UPDATE job_accounts SET daily_tap_count=0,daily_tap_date=CURRENT_DATE WHERE id=$1 AND daily_tap_date<>CURRENT_DATE`,[id]);
+ await pool.query(`UPDATE job_accounts SET daily_tap_count=0,daily_tap_date=CURRENT_DATE WHERE id=$1 AND daily_tap_date IS DISTINCT FROM CURRENT_DATE`,[id]);
 }
 async function payload(id){
  await ensureDaily(id);
@@ -177,7 +177,8 @@ app.post("/api/tap",requireAccount,async(req,res)=>{
   const r=await client.query("SELECT daily_tap_count,daily_tap_date FROM job_accounts WHERE id=$1 AND is_active=TRUE FOR UPDATE",[req.account.id]);
   if(!r.rows[0]){await client.query("ROLLBACK");return res.status(404).json({ok:false,error:"Account not found."})}
   let count=Number(r.rows[0].daily_tap_count||0);
-  if(String(r.rows[0].daily_tap_date)!==new Date().toISOString().slice(0,10)){count=0;await client.query("UPDATE job_accounts SET daily_tap_count=0,daily_tap_date=CURRENT_DATE WHERE id=$1",[req.account.id])}
+  const dayChanged=await client.query("SELECT (daily_tap_date IS DISTINCT FROM CURRENT_DATE) AS changed FROM job_accounts WHERE id=$1",[req.account.id]);
+  if(dayChanged.rows[0]?.changed){count=0;await client.query("UPDATE job_accounts SET daily_tap_count=0,daily_tap_date=CURRENT_DATE WHERE id=$1",[req.account.id])}
   if(count>=DAILY_TAP_LIMIT){await client.query("ROLLBACK");return res.status(409).json({ok:false,error:"Daily tap limit of 100 reached. Try again tomorrow.",dailyLimitReached:true})}
   await client.query(`UPDATE job_accounts SET daily_tap_count=daily_tap_count+1,coin_balance=coin_balance+$1,last_active_at=NOW(),updated_at=NOW() WHERE id=$2`,[TAP_REWARD,req.account.id]);
   await client.query("COMMIT");
