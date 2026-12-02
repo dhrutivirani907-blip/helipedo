@@ -226,7 +226,7 @@ app.post("/api/contest-ad/complete",requireAccount,async(req,res)=>{
   if(!s.rows[0]){await client.query("ROLLBACK");return res.status(400).json({ok:false,error:"Contest ad session expired. Open the ad again."})}
   const elapsed=Date.now()-new Date(s.rows[0].started_at).getTime();
   if(elapsed<CONTEST_AD_MIN_MS){await client.query("ROLLBACK");return res.status(400).json({ok:false,error:"Minimum 10 seconds. Point not added."})}
-  await client.query("UPDATE job_accounts SET points=points+1,updated_at=NOW() WHERE id=$1",[req.account.id]);
+  await client.query("UPDATE job_accounts SET points=points+1,ads_count=ads_count+1,updated_at=NOW() WHERE id=$1",[req.account.id]);
   await client.query("DELETE FROM contest_ad_sessions WHERE account_id=$1",[req.account.id]);
   await client.query("COMMIT");
   res.json({ok:true,account:await payload(req.account.id)});
@@ -234,8 +234,8 @@ app.post("/api/contest-ad/complete",requireAccount,async(req,res)=>{
 });
 app.get("/api/contest/leaderboard",requireAccount,async(req,res)=>{
  try{
-  const r=await pool.query(`SELECT user_code,points FROM job_accounts WHERE is_active=TRUE ORDER BY points DESC,created_at ASC LIMIT 20`);
-  res.json({ok:true,items:r.rows.map((x,i)=>({rank:i+1,userId:String(x.user_code),points:Number(x.points||0),reward:Number(WEEKLY_PRIZES[i+1]||0)}))});
+  const r=await pool.query(`SELECT user_code,points,ads_count FROM job_accounts WHERE is_active=TRUE ORDER BY points DESC,created_at ASC LIMIT 20`);
+  res.json({ok:true,items:r.rows.map((x,i)=>({rank:i+1,userId:String(x.user_code),points:Number(x.points||0),adsCount:Number(x.ads_count||0),qualified:Number(x.ads_count||0)>=400,reward:Number(WEEKLY_PRIZES[i+1]||0)}))});
  }catch(e){res.status(500).json({ok:false,error:"Could not load leaderboard."})}
 });
 
