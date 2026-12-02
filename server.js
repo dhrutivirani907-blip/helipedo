@@ -120,6 +120,10 @@ async function initDb(){
  account_id BIGINT PRIMARY KEY REFERENCES job_accounts(id) ON DELETE CASCADE,
  ad_token VARCHAR(128) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),started_at TIMESTAMPTZ)`);
  await pool.query(`CREATE TABLE IF NOT EXISTS app_migrations(key VARCHAR(120) PRIMARY KEY,applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+ await pool.query(`CREATE TABLE IF NOT EXISTS contest_settings(
+ id INTEGER PRIMARY KEY CHECK(id=1),days_left INTEGER NOT NULL DEFAULT 3,
+ title VARCHAR(40) NOT NULL DEFAULT 'WEEKLY CONTEST',updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+ await pool.query("INSERT INTO contest_settings(id,days_left,title) VALUES(1,3,'WEEKLY CONTEST') ON CONFLICT(id) DO NOTHING");
 
  const mig=await pool.query("SELECT 1 FROM app_migrations WHERE key='babydoge_rewards_v1'");
  if(!mig.rows[0]){
@@ -209,6 +213,11 @@ app.post("/api/reward-ad/complete",requireAccount,async(req,res)=>{
  }catch(e){try{await client.query("ROLLBACK")}catch{}console.error(e);res.status(500).json({ok:false,error:"Could not complete ad reward."})}finally{client.release()}
 });
 
+app.get("/api/contest/settings",requireAccount,async(req,res)=>{
+ try{const r=await pool.query("SELECT days_left,title FROM contest_settings WHERE id=1");const x=r.rows[0]||{days_left:3,title:"WEEKLY CONTEST"};res.json({ok:true,daysLeft:Number(x.days_left||0),title:String(x.title||"WEEKLY CONTEST")});}
+ catch(e){res.status(500).json({ok:false,error:"Could not load contest settings."})}
+});
+
 app.get("/api/contest/me",requireAccount,async(req,res)=>res.json({ok:true,account:await payload(req.account.id)}));
 app.post("/api/contest-ad/start",requireAccount,async(req,res)=>{
  try{
@@ -284,6 +293,17 @@ app.post("/api/admin/login",rateLimit({windowMs:10*60*1000,limit:20}),async(req,
  const p=String(req.body?.password||"");const a=Buffer.from(p),b=Buffer.from(ADMIN_PASSWORD);
  if(!p||a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({ok:false,error:"Incorrect admin password."});
  res.json({ok:true,adminToken:sign("admin:"+ADMIN_PASSWORD)});
+});
+app.get("/api/admin/contest/settings",requireAdmin,async(req,res)=>{
+ try{const r=await pool.query("SELECT days_left,title FROM contest_settings WHERE id=1");const x=r.rows[0]||{days_left:3,title:"WEEKLY CONTEST"};res.json({ok:true,daysLeft:Number(x.days_left||0),title:String(x.title||"WEEKLY CONTEST")});}
+ catch(e){res.status(500).json({ok:false,error:"Could not load contest settings."})}
+});
+app.post("/api/admin/contest/settings",requireAdmin,async(req,res)=>{
+ const days=Number(req.body?.daysLeft),title=normalize(req.body?.title||"WEEKLY CONTEST");
+ if(!Number.isInteger(days)||days<0||days>365)return res.status(400).json({ok:false,error:"Days left must be a whole number from 0 to 365."});
+ if(!title||title.length>40)return res.status(400).json({ok:false,error:"Contest title must be 1 to 40 characters."});
+ try{const r=await pool.query("UPDATE contest_settings SET days_left=$1,title=$2,updated_at=NOW() WHERE id=1 RETURNING days_left,title",[days,title]);const x=r.rows[0];res.json({ok:true,daysLeft:Number(x.days_left),title:String(x.title)});}
+ catch(e){res.status(500).json({ok:false,error:"Could not update contest banner."})}
 });
 app.post("/api/admin/contest/reset",requireAdmin,async(req,res)=>{
  await pool.query("UPDATE job_accounts SET points=0,updated_at=NOW() WHERE is_active=TRUE");await pool.query("DELETE FROM contest_ad_sessions");res.json({ok:true});
