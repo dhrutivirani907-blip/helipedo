@@ -235,7 +235,7 @@ app.post("/api/contest-ad/complete",requireAccount,async(req,res)=>{
 app.get("/api/contest/leaderboard",requireAccount,async(req,res)=>{
  try{
   const r=await pool.query(`SELECT user_code,points,ads_count FROM job_accounts WHERE is_active=TRUE ORDER BY points DESC,created_at ASC LIMIT 20`);
-  res.json({ok:true,items:r.rows.map((x,i)=>({rank:i+1,userId:String(x.user_code),points:Number(x.points||0),adsCount:Number(x.ads_count||0),qualified:Number(x.ads_count||0)>=400,reward:Number(WEEKLY_PRIZES[i+1]||0)}))});
+  res.json({ok:true,items:r.rows.map((x,i)=>({rank:i+1,userId:String(x.user_code),points:Number(x.points||0),adsCount:Number(x.ads_count||0),qualified:Number(x.points||0)>=400,reward:Number(WEEKLY_PRIZES[i+1]||0)}))});
  }catch(e){res.status(500).json({ok:false,error:"Could not load leaderboard."})}
 });
 
