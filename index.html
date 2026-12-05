@@ -41,7 +41,7 @@ button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
 </head>
 <body>
 <div class="app">
-<header class="topbar"><div class="brand">BABYDOGE <span>REWARDS</span></div><button class="iconbtn" onclick="openProfile()">ðŸ‘¤</button></header>
+<header class="topbar"><div class="brand">BABYDOGE <span>REWARDS</span></div><button class="iconbtn" onclick="openProfile()">PROFILE</button></header>
 
 <main id="homePage" class="page">
  <div class="card balance">
@@ -53,53 +53,53 @@ button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
   <button id="tapBtn" class="tap-coin"><img id="logo2"></button>
   <div class="tap-count"><span id="tapToday">0</span> / 100 taps today</div><div class="progress"><i id="tapProgress"></i></div>
  </div>
- <div class="card feature" onclick="openPage('contestPage')" style="cursor:pointer"><div class="left"><div class="feature-icon">ðŸ†</div><div><b>Weekly Contest</b><div class="muted">Watch ads, collect points & compete</div></div></div><span>â€º</span></div>
+ <div class="card feature" onclick="openPage('contestPage')" style="cursor:pointer"><div class="left"><div class="feature-icon">WIN</div><div><b>Weekly Contest</b><div class="muted">Watch ads, collect points & compete</div></div></div><span>â€º</span></div>
  <div class="section-title"><b>Quick Access</b></div>
  <div class="grid2"><button class="outline" onclick="openPage('earnPage')">ðŸ’° Earn More</button><button class="outline" onclick="openPage('withdrawPage')">ðŸ’¸ Withdraw</button></div>
 </main>
 
 <section id="contestPage" class="page hidden">
  <div id="contestBanner" class="contest-banner"><div><div class="days"><span id="contestDaysLeft">3</span> <small>DAYS LEFT</small></div></div><div><div class="label" id="contestBannerTitle">WEEKLY CONTEST</div><div class="sub">Complete 400 ads to qualify</div></div></div>
- <div class="page-head"><button class="back" onclick="goHome()">â†</button><div class="title"><h2>Weekly Contest</h2><p>Earn points by watching ads</p></div></div>
+ <div class="page-head"><button class="back" onclick="goHome()">BACK</button><div class="title"><h2>Weekly Contest</h2><p>Earn points by watching ads</p></div></div>
  <div class="card"><div class="balance-label">Your Total Points</div><div class="balance-num" id="points">0</div><div class="muted">Leaderboard updates live after valid ad watches.</div></div>
  <div class="card"><div class="feature"><div><b>Watch Ads +1 Point</b><div class="muted">Minimum watch time: 15 seconds</div></div><span class="yellow-pill">+1 POINT</span></div><button class="primary" style="margin-top:14px" onclick="startContestAd()">Watch Ads +1 Point</button></div>
-  <div class="card" style="border:1px solid #e7b72f;background:linear-gradient(135deg,#fffdf4,#fff);box-shadow:0 12px 30px rgba(0,0,0,.07)"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><div style="font-size:18px">ðŸ† <b>BABYDOGE Contest Qualified</b></div><span id="contestQualifiedBadge" class="status pending">NOT QUALIFIED</span></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:12px;font-weight:850"><span>Ads Progress</span><span><b id="contestAdsCount">0</b> / 400 ADS</span></div><div class="progress" style="height:11px;margin-top:8px"><i id="contestAdsProgress"></i></div><div class="notice" style="margin-top:12px"><b>Notice:</b> Complete 400 ads before the week ends to qualify. Only qualified users will receive rewards!</div></div>
+  <div class="card" style="border:1px solid #e7b72f;background:linear-gradient(135deg,#fffdf4,#fff);box-shadow:0 12px 30px rgba(0,0,0,.07)"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><div style="font-size:18px">WIN <b>BABYDOGE Contest Qualified</b></div><span id="contestQualifiedBadge" class="status pending">NOT QUALIFIED</span></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:12px;font-weight:850"><span>Ads Progress</span><span><b id="contestAdsCount">0</b> / 400 ADS</span></div><div class="progress" style="height:11px;margin-top:8px"><i id="contestAdsProgress"></i></div><div class="notice" style="margin-top:12px"><b>Notice:</b> Complete 400 ads before the week ends to qualify. Only qualified users will receive rewards!</div></div>
  <div class="card feature" onclick="openPage('leaderPage')" style="cursor:pointer"><div class="left"><div class="feature-icon">ðŸ“Š</div><div><b>View Leaderboard</b><div class="muted">Top 20 weekly prizes</div></div></div><span>â€º</span></div>
 </section>
 
 <section id="leaderPage" class="page hidden">
- <div class="page-head"><button class="back" onclick="openPage('contestPage')">â†</button><div class="title"><h2>Weekly Contest</h2><p>Prize Pool 800,000,000 BABYDOGE</p></div></div>
+ <div class="page-head"><button class="back" onclick="openPage('contestPage')">BACK</button><div class="title"><h2>Weekly Contest</h2><p>Prize Pool 800,000,000 BABYDOGE</p></div></div>
  <div class="card"><div class="section-title" style="margin-top:0"><b>Leaderboard</b><span class="yellow-pill">TOP 20</span></div><div id="leaderboard"></div></div>
 </section>
 
 <section id="earnPage" class="page hidden">
- <div class="page-head"><button class="back" onclick="goHome()">â†</button><div class="title"><h2>Earn More</h2><p>More ways to earn BABYDOGE</p></div></div>
+ <div class="page-head"><button class="back" onclick="goHome()">BACK</button><div class="title"><h2>Earn More</h2><p>More ways to earn BABYDOGE</p></div></div>
  <div class="card ad-card"><div class="feature"><div class="left"><img class="coin-logo" id="logo3" style="width:48px;height:48px"><div><div class="reward">+200,000 <small>BABYDOGE</small></div><div class="muted">Watch ads minimum 15 seconds</div></div></div></div><div class="notice" style="margin:14px 0">âš¡ Watch ads minimum 15 seconds to get reward. Returning early means no reward.</div><button class="primary" onclick="startRewardAd()">Watch Ads</button></div>
  <div class="card"><div class="section-title" style="margin-top:0"><b>Your Ad Earnings</b><span class="yellow-pill">VALID</span></div><div class="grid2"><div class="mini"><b id="adsCount">0</b><span>Total Ads Watched</span></div><div class="mini"><b id="adEarn">0</b><span>Total Earned</span></div></div></div>
  <div class="section-title"><b>Telegram Tasks</b></div><div id="tasks"></div>
 </section>
 
 <section id="withdrawPage" class="page hidden">
- <div class="page-head"><button class="back" onclick="goHome()">â†</button><div class="title"><h2>Withdraw</h2><p>Minimum 80,000,000 BABYDOGE</p></div></div>
+ <div class="page-head"><button class="back" onclick="goHome()">BACK</button><div class="title"><h2>Withdraw</h2><p>Minimum 80,000,000 BABYDOGE</p></div></div>
  <div class="card"><label class="label">BEP20 ADDRESS</label><input id="address" class="field" placeholder="Enter your BEP20 address"><label class="label">AMOUNT</label><input id="withdrawAmount" class="field" type="number" min="80000000" placeholder="Minimum 80,000,000"><div class="notice">Use a valid BEP20-compatible address. Withdrawal status will appear below.</div><button class="primary" style="margin-top:12px" onclick="submitWithdrawal()">Submit Withdrawal</button></div>
  <div class="section-title"><b>My Withdrawal Requests</b></div><div id="withdrawals"></div>
 </section>
 
 <section id="profilePage" class="page hidden">
- <div class="page-head"><button class="back" onclick="goHome()">â†</button><div class="title"><h2>Profile</h2><p>Your account details & support</p></div></div>
+ <div class="page-head"><button class="back" onclick="goHome()">BACK</button><div class="title"><h2>Profile</h2><p>Your account details & support</p></div></div>
  <div class="card"><div class="balance-label">USER ID</div><div class="balance-num" id="userId" style="font-size:24px">-</div><div class="muted">Your unique 9-digit account ID</div></div>
- <div class="card"><b>Support</b><p class="muted">DM direct to owner for any app problem.</p><button class="outline" onclick="window.location.href='mailto:viranibhavy8@gmail.com'">ðŸ“§ viranibhavy8@gmail.com</button><button class="outline" style="margin-top:8px" onclick="window.open('https://t.me/BonkersHub','_blank')">âœˆï¸ @BonkersHub</button></div>
+ <div class="card"><b>Support</b><p class="muted">DM direct to owner for any app problem.</p><button class="outline" onclick="window.location.href='mailto:viranibhavy8@gmail.com'">ðŸ“§ viranibhavy8@gmail.com</button><button class="outline" style="margin-top:8px" onclick="window.open('https://t.me/BonkersHub','_blank')">Telegram: @BonkersHub</button></div>
  <button class="primary dark" onclick="openAdmin()">Admin Panel</button>
 </section>
 
-<nav class="nav"><button id="navHome" class="active" onclick="goHome()"><span class="ico">âŒ‚</span>Home</button><button id="navEarn" onclick="openPage('earnPage')"><span class="ico">â—ˆ</span>Earn</button><button id="navContest" onclick="openPage('contestPage')"><span class="ico">ðŸ†</span>Contest</button><button id="navProfile" onclick="openPage('profilePage')"><span class="ico">â—‰</span>Profile</button></nav>
+<nav class="nav"><button id="navHome" class="active" onclick="goHome()"><span class="ico">âŒ‚</span>Home</button><button id="navEarn" onclick="openPage('earnPage')"><span class="ico">â—ˆ</span>Earn</button><button id="navContest" onclick="openPage('contestPage')"><span class="ico">WIN</span>Contest</button><button id="navProfile" onclick="openPage('profilePage')"><span class="ico">â—‰</span>Profile</button></nav>
 </div>
 
 <div class="modal-bg" id="infoModal"><div class="modal"><button class="x" onclick="closeModal('infoModal')">Ã—</button><h3 id="infoTitle">Notice</h3><p id="infoText"></p><button class="primary" onclick="closeModal('infoModal')">OK</button></div></div>
 <div class="modal-bg" id="adminModal"><div class="modal"><button class="x" onclick="closeModal('adminModal')">Ã—</button><h3>Admin Panel</h3><div class="admin-tabs" id="adminTabs"></div><div id="adminContent"></div></div></div>
 <div class="maintenance-gate" id="maintenanceGate" role="dialog" aria-modal="true" aria-labelledby="maintenanceTitle">
  <div class="maintenance-panel">
-  <div class="maintenance-icon">ðŸ› ï¸</div>
+  <div class="maintenance-icon">MAINTENANCE</div>
   <h2 id="maintenanceTitle">APP IS UNDER MAINTENANCE</h2>
   <p>Please wait 1 hour while we complete maintenance and improve your experience.</p>
   <input class="field" id="maintenancePassword" type="password" autocomplete="current-password" placeholder="Admin password" onkeydown="if(event.key==='Enter')unlockMaintenance()">
