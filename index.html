@@ -35,7 +35,6 @@ button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);background:#111;color:#fff;padding:11px 15px;border-radius:12px;font-size:12px;font-weight:750;opacity:0;pointer-events:none;transition:.25s;z-index:200}.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .pulse{animation:pulse .5s ease}@keyframes pulse{50%{transform:scale(1.05)}}@media(min-width:700px){.app{padding-top:10px}}
 
-.maintenance-gate{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;padding:22px;background:radial-gradient(circle at 20% 0%,#33205e 0,#171329 48%,#09090f 100%);color:#fff}.maintenance-gate.show{display:flex}.maintenance-panel{width:min(100%,420px);padding:30px 24px;border:1px solid rgba(255,255,255,.14);border-radius:26px;background:linear-gradient(145deg,rgba(45,37,72,.96),rgba(18,17,30,.98));box-shadow:0 24px 70px rgba(0,0,0,.45);text-align:center}.maintenance-icon{width:68px;height:68px;margin:0 auto 16px;border-radius:22px;display:grid;place-items:center;font-size:30px;background:linear-gradient(135deg,#8b5cf6,#4c1d95);box-shadow:0 12px 30px rgba(124,58,237,.3)}.maintenance-panel h2{margin:0 0 10px;font-size:23px;letter-spacing:.4px}.maintenance-panel p{margin:0 0 20px;color:#c9c4d8;line-height:1.55;font-size:14px}.maintenance-panel .field{background:#0d0c17;color:#fff;border:1px solid #51476e}.maintenance-panel .primary{background:linear-gradient(90deg,#8b5cf6,#6d28d9);color:#fff;border:0}.maintenance-hint{margin-top:13px;color:#a9a1bf;font-size:11px}
 .card{transition:transform .18s ease,box-shadow .18s ease}.card:active{transform:translateY(1px)}.primary{box-shadow:0 8px 18px rgba(169,111,0,.14)}
 
 /* Responsive layout and clean English-only labels */
@@ -142,17 +141,6 @@ body{overflow-x:hidden}
 
 <div class="modal-bg" id="infoModal"><div class="modal"><button class="x" onclick="closeModal('infoModal')">X</button><h3 id="infoTitle">Notice</h3><p id="infoText"></p><button class="primary" onclick="closeModal('infoModal')">OK</button></div></div>
 <div class="modal-bg" id="adminModal"><div class="modal"><button class="x" onclick="closeModal('adminModal')">X</button><h3>Admin Panel</h3><div class="admin-tabs" id="adminTabs"></div><div id="adminContent"></div></div></div>
-<div class="maintenance-gate" id="maintenanceGate" role="dialog" aria-modal="true" aria-labelledby="maintenanceTitle">
- <div class="maintenance-panel">
-  <div class="maintenance-icon">MAINTENANCE</div>
-  <h2 id="maintenanceTitle">APP IS UNDER MAINTENANCE</h2>
-  <p>Please wait 1 hour while we complete maintenance and improve your experience.</p>
-  <input class="field" id="maintenancePassword" type="password" autocomplete="current-password" placeholder="Admin password" onkeydown="if(event.key==='Enter')unlockMaintenance()">
-  <button class="primary" style="width:100%;margin-top:12px" onclick="unlockMaintenance()">Enter</button>
-  <div class="maintenance-hint">Admin access only during maintenance</div>
-  <div id="maintenanceError" style="color:#ff8d9a;font-size:12px;margin-top:10px"></div>
- </div>
-</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -182,7 +170,7 @@ function renderContestQualification(n){
  if($("contestAdsCount"))$("contestAdsCount").textContent=fmt(done);
  if($("contestAdsProgress"))$("contestAdsProgress").style.width=(done/400*100)+"%";
  if($("contestQualifiedBadge")){
-  $("contestQualifiedBadge").textContent=qualified?"âœ“ QUALIFIED":"NOT QUALIFIED";
+  $("contestQualifiedBadge").textContent=qualified?"Ã¢Å“â€œ QUALIFIED":"NOT QUALIFIED";
   $("contestQualifiedBadge").className="status "+(qualified?"qualified":"pending");
  }
 }
@@ -190,23 +178,6 @@ function openPage(id){document.querySelectorAll(".page").forEach(x=>x.classList.
 function goHome(){openPage("homePage")}
 function openProfile(){openPage("profilePage")}
 async function createAnonymousAccount(){try{const d=await api("/api/account",{method:"POST",body:JSON.stringify({})});localStorage.setItem("bd_session",d.sessionToken);setAccount(d.account);return true}catch(e){toast("Could not create account. Please check your internet connection.");return false}}
-async function checkMaintenance(){
- setLogo();
- try{
-  const r=await fetch(API_BASE+"/api/maintenance/status");const d=await r.json();
-  if(d.enabled&&(!maintenanceToken||Number(maintenanceToken.split(".")[0])<=Date.now())){maintenanceToken="";adminToken="";localStorage.removeItem("bd_maintenance_token");$("maintenanceGate").classList.add("show");return false;}
-  $("maintenanceGate").classList.remove("show");return true;
- }catch(e){$("maintenanceGate").classList.add("show");$("maintenanceError").textContent="Unable to connect. Please try again.";return false;}
-}
-async function unlockMaintenance(){
- const password=$("maintenancePassword").value;$("maintenanceError").textContent="";
- try{
-  const r=await fetch(API_BASE+"/api/maintenance/unlock",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password})});const d=await r.json();
-  if(!r.ok)throw new Error(d.error||"Access denied.");
-  if(d.enabled){maintenanceToken=d.maintenanceToken;adminToken=d.adminToken;localStorage.setItem("bd_maintenance_token",maintenanceToken);}
-  $("maintenanceGate").classList.remove("show");$("maintenancePassword").value="";await load();
- }catch(e){$("maintenanceError").textContent=e.message||"Incorrect admin password.";}
-}
 async function load(){
  setLogo();
  const session=localStorage.getItem("bd_session");
@@ -272,7 +243,7 @@ async function lookup(){try{const d=await api("/api/admin/user/"+encodeURICompon
 async function resetUser(id){if(!confirm("Reset this account completely? Balance, ads, points and withdrawal history will be reset."))return;try{await api("/api/admin/user/"+encodeURIComponent(id)+"/reset",{method:"POST",body:"{}"});toast("Account fully reset");lookup()}catch(e){toast(e.message)}}
 async function adminStats(c){const d=await api("/api/admin/stats");c.innerHTML=`<div class="grid2"><div class="mini"><b>${fmt(d.totalUsers)}</b><span>Total Users</span></div><div class="mini"><b>${fmt(d.verifiedUsers)}</b><span>Verified Users</span></div><div class="mini"><b>${fmt(d.totalAds)}</b><span>Total Ads Watch</span></div><div class="mini"><b>${fmt(d.totalBalance)}</b><span>Total User Balance</span></div><div class="mini"><b>${fmt(d.totalReferrals)}</b><span>Total Refer</span></div><div class="mini"><b>${fmt(d.pendingWithdrawals)}</b><span>Pending Withdrawals</span></div></div>`}
 setInterval(()=>{if(account&&!$("leaderPage").classList.contains("hidden"))loadLeaderboard()},5000);
-checkMaintenance().then(ok=>{if(ok)load()});
+load();
 </script>
 </body>
 </html>
