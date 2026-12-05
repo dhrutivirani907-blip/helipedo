@@ -16,15 +16,38 @@ if(!SESSION_SECRET)throw new Error("SESSION_SECRET environment variable is requi
 const pool=new Pool({connectionString:DATABASE_URL,ssl:{rejectUnauthorized:false},max:10,idleTimeoutMillis:30000,connectionTimeoutMillis:10000});
 app.set("trust proxy",1);
 app.use(helmet({crossOriginResourcePolicy:false}));
-app.use(cors({origin:true,credentials:false,methods:["GET","POST","OPTIONS"],allowedHeaders:["Content-Type","X-Account-Token","X-Admin-Token"]}));
+app.use(cors({origin:true,credentials:false,methods:["GET","POST","OPTIONS"],allowedHeaders:["Content-Type","X-Account-Token","X-Admin-Token","X-Maintenance-Token"]}));
 app.use(express.json({limit:"30kb"}));
 app.use("/api/",rateLimit({windowMs:60000,limit:240,standardHeaders:true,legacyHeaders:false}));
+
+// Maintenance gate: only the owner can bypass it with the server-side admin password.
+app.use("/api/",async(req,res,next)=>{
+ if(["/maintenance/status","/maintenance/unlock"].includes(req.path))return next();
+ try{
+  const q=await pool.query("SELECT enabled,ends_at FROM maintenance_state WHERE id=1");
+  const state=q.rows[0];
+  if(!state||!state.enabled)return next();
+  const expires=Number(new Date(state.ends_at).getTime());
+  if(!Number.isFinite(expires)||Date.now()>=expires){
+   await pool.query("UPDATE maintenance_state SET enabled=FALSE WHERE id=1");
+   return next();
+  }
+  const token=String(req.headers["x-maintenance-token"]||"");
+  const parts=token.split(".");
+  if(parts.length===2&&parts[0]===String(expires)){
+   const expected=sign("maintenance:"+expires);
+   const supplied=parts[1];
+   if(supplied.length===expected.length&&crypto.timingSafeEqual(Buffer.from(supplied),Buffer.from(expected)))return next();
+  }
+  return res.status(503).json({ok:false,maintenance:true,error:"App is under maintenance. Please wait 1 hour."});
+ }catch(e){console.error("Maintenance check failed:",e);return res.status(503).json({ok:false,error:"Service temporarily unavailable."})}
+});
 
 const TAP_REWARD=200000;
 const DAILY_TAP_LIMIT=100;
 const AD_REWARD=200000;
 const AD_MIN_MS=15000;
-const CONTEST_AD_MIN_MS=10000;
+const CONTEST_AD_MIN_MS=15000;
 const TASK_DEFAULT_REWARD=500000;
 const MIN_WITHDRAW=80000000;
 const WEEKLY_PRIZES={1:300000000,2:200000000,3:100000000};
@@ -120,6 +143,10 @@ async function initDb(){
  account_id BIGINT PRIMARY KEY REFERENCES job_accounts(id) ON DELETE CASCADE,
  ad_token VARCHAR(128) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),started_at TIMESTAMPTZ)`);
  await pool.query(`CREATE TABLE IF NOT EXISTS app_migrations(key VARCHAR(120) PRIMARY KEY,applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+ await pool.query(`CREATE TABLE IF NOT EXISTS maintenance_state(
+  id INTEGER PRIMARY KEY CHECK(id=1),enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  ends_at TIMESTAMPTZ NOT NULL,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+ await pool.query("INSERT INTO maintenance_state(id,enabled,ends_at) VALUES(1,TRUE,NOW()+INTERVAL '1 hour') ON CONFLICT(id) DO NOTHING");
  await pool.query(`CREATE TABLE IF NOT EXISTS contest_settings(
  id INTEGER PRIMARY KEY CHECK(id=1),days_left INTEGER NOT NULL DEFAULT 3,
  title VARCHAR(40) NOT NULL DEFAULT 'WEEKLY CONTEST',updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
@@ -234,7 +261,7 @@ app.post("/api/contest-ad/complete",requireAccount,async(req,res)=>{
   const s=await client.query("SELECT started_at,ad_token FROM contest_ad_sessions WHERE account_id=$1 AND ad_token=$2 FOR UPDATE",[req.account.id,String(req.body?.adToken||"")]);
   if(!s.rows[0]){await client.query("ROLLBACK");return res.status(400).json({ok:false,error:"Contest ad session expired. Open the ad again."})}
   const elapsed=Date.now()-new Date(s.rows[0].started_at).getTime();
-  if(elapsed<CONTEST_AD_MIN_MS){await client.query("ROLLBACK");return res.status(400).json({ok:false,error:"Minimum 10 seconds. Point not added."})}
+  if(elapsed<CONTEST_AD_MIN_MS){await client.query("ROLLBACK");return res.status(400).json({ok:false,error:"Minimum 15 seconds. Point not added."})}
   await client.query("UPDATE job_accounts SET points=points+1,ads_count=ads_count+1,updated_at=NOW() WHERE id=$1",[req.account.id]);
   await client.query("DELETE FROM contest_ad_sessions WHERE account_id=$1",[req.account.id]);
   await client.query("COMMIT");
@@ -287,6 +314,28 @@ app.post("/api/withdrawals",requireAccount,async(req,res)=>{
 app.get("/api/withdrawals",requireAccount,async(req,res)=>{
  try{const r=await pool.query("SELECT id,address,amount,status,created_at FROM withdrawals WHERE account_id=$1 ORDER BY created_at DESC",[req.account.id]);res.json({ok:true,items:r.rows.map(x=>({id:Number(x.id),address:x.address,amount:Number(x.amount),status:x.status,createdAt:x.created_at}))})}
  catch(e){res.status(500).json({ok:false,error:"Could not load withdrawals."})}
+});
+
+app.get("/api/maintenance/status",async(req,res)=>{
+ try{
+  const q=await pool.query("SELECT enabled,ends_at FROM maintenance_state WHERE id=1");
+  const x=q.rows[0];
+  if(!x||!x.enabled)return res.json({ok:true,enabled:false});
+  const endsAt=new Date(x.ends_at).getTime();
+  if(Date.now()>=endsAt){await pool.query("UPDATE maintenance_state SET enabled=FALSE,updated_at=NOW() WHERE id=1");return res.json({ok:true,enabled:false});}
+  res.json({ok:true,enabled:true,endsAt,remainingMs:Math.max(0,endsAt-Date.now())});
+ }catch(e){console.error(e);res.status(500).json({ok:false,error:"Could not check maintenance status."})}
+});
+app.post("/api/maintenance/unlock",rateLimit({windowMs:10*60*1000,limit:10}),async(req,res)=>{
+ const p=String(req.body?.password||""),a=Buffer.from(p),b=Buffer.from(ADMIN_PASSWORD);
+ if(!p||a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({ok:false,error:"Incorrect admin password."});
+ try{
+  const q=await pool.query("SELECT enabled,ends_at FROM maintenance_state WHERE id=1");
+  const x=q.rows[0];
+  if(!x||!x.enabled||Date.now()>=new Date(x.ends_at).getTime()){if(x?.enabled)await pool.query("UPDATE maintenance_state SET enabled=FALSE WHERE id=1");return res.json({ok:true,enabled:false});}
+  const expires=new Date(x.ends_at).getTime();
+  res.json({ok:true,enabled:true,maintenanceToken:`${expires}.${sign("maintenance:"+expires)}`,adminToken:sign("admin:"+ADMIN_PASSWORD)});
+ }catch(e){console.error(e);res.status(500).json({ok:false,error:"Could not unlock maintenance mode."})}
 });
 
 app.post("/api/admin/login",rateLimit({windowMs:10*60*1000,limit:20}),async(req,res)=>{
