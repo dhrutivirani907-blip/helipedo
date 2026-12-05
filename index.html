@@ -37,6 +37,51 @@ button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
 
 .maintenance-gate{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;padding:22px;background:radial-gradient(circle at 20% 0%,#33205e 0,#171329 48%,#09090f 100%);color:#fff}.maintenance-gate.show{display:flex}.maintenance-panel{width:min(100%,420px);padding:30px 24px;border:1px solid rgba(255,255,255,.14);border-radius:26px;background:linear-gradient(145deg,rgba(45,37,72,.96),rgba(18,17,30,.98));box-shadow:0 24px 70px rgba(0,0,0,.45);text-align:center}.maintenance-icon{width:68px;height:68px;margin:0 auto 16px;border-radius:22px;display:grid;place-items:center;font-size:30px;background:linear-gradient(135deg,#8b5cf6,#4c1d95);box-shadow:0 12px 30px rgba(124,58,237,.3)}.maintenance-panel h2{margin:0 0 10px;font-size:23px;letter-spacing:.4px}.maintenance-panel p{margin:0 0 20px;color:#c9c4d8;line-height:1.55;font-size:14px}.maintenance-panel .field{background:#0d0c17;color:#fff;border:1px solid #51476e}.maintenance-panel .primary{background:linear-gradient(90deg,#8b5cf6,#6d28d9);color:#fff;border:0}.maintenance-hint{margin-top:13px;color:#a9a1bf;font-size:11px}
 .card{transition:transform .18s ease,box-shadow .18s ease}.card:active{transform:translateY(1px)}.primary{box-shadow:0 8px 18px rgba(169,111,0,.14)}
+
+/* Responsive layout and clean English-only labels */
+html{font-size:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overflow-x:hidden}
+.app{width:100%;max-width:520px;overflow-x:hidden}
+.topbar{min-width:0;gap:10px;padding-left:14px;padding-right:14px}
+.brand{min-width:0;flex:1;font-size:clamp(15px,4vw,19px);white-space:nowrap}
+.iconbtn{flex:0 0 auto;width:auto;min-width:74px;padding:0 12px;font-size:13px;font-weight:800}
+.page{min-width:0;padding-left:12px;padding-right:12px}
+.page-head{min-width:0;gap:9px}
+.page-head .back{flex:0 0 58px;width:58px;min-width:58px;font-size:14px;font-weight:800;padding:0 5px}
+.page-head .title{min-width:0;flex:1}
+.page-head .title h2{font-size:clamp(19px,5.5vw,24px);line-height:1.2;overflow-wrap:anywhere}
+.page-head .title p{font-size:13px;line-height:1.35}
+.card{min-width:0;padding:16px;overflow:hidden}
+.card *{min-width:0}
+.balance-num{font-size:clamp(22px,7vw,28px);overflow-wrap:anywhere}
+.feature{min-width:0;flex-wrap:wrap}
+.feature .left{min-width:0;flex:1 1 180px}
+.feature .left>div:last-child{min-width:0;overflow-wrap:anywhere}
+.feature-icon{flex:0 0 48px}
+.grid2{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.outline,.primary,.smallbtn{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+.outline{padding:12px 8px;font-size:13px}
+.nav{width:100%;max-width:520px;gap:4px;padding-left:6px;padding-right:6px}
+.nav button{min-width:0;white-space:normal;line-height:1.2;padding:8px 2px;font-size:11px}
+.nav .ico{font-size:10px;letter-spacing:.4px;font-weight:900;line-height:1.2}
+.contest-banner{min-width:0;gap:8px;padding:13px 12px}
+.contest-banner>div{min-width:0}
+.contest-banner .label{font-size:clamp(10px,3vw,14px);overflow-wrap:anywhere}
+.contest-banner .sub{font-size:10px;overflow-wrap:anywhere}
+.table{table-layout:fixed;overflow-wrap:anywhere}
+.table th,.table td{overflow-wrap:anywhere;word-break:break-word}
+.modal{width:100%;max-width:520px}
+@media(max-width:360px){
+ .brand{font-size:14px}
+ .iconbtn{min-width:64px;padding:0 8px;font-size:12px}
+ .page{padding-left:9px;padding-right:9px}
+ .card{padding:13px}
+ .grid2{gap:7px}
+ .outline{font-size:12px}
+ .tap-coin{width:170px;height:170px}
+ .tap-coin img{width:130px;height:130px}
+}
+
 </style>
 </head>
 <body>
@@ -49,13 +94,13 @@ button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
   <div class="balance-row"><img class="coin-logo" id="logo1"><div><div class="balance-num" id="balance">0</div><div class="coin-name">BABYDOGE</div></div></div>
  </div>
  <div class="card tap-wrap">
-  <div class="tap-title">Tap & Earn</div><div class="tap-sub">Daily limit: 100 taps Â· +200,000 BABYDOGE per tap</div>
+  <div class="tap-title">Tap & Earn</div><div class="tap-sub">Daily limit: 100 taps  |  +200,000 BABYDOGE per tap</div>
   <button id="tapBtn" class="tap-coin"><img id="logo2"></button>
   <div class="tap-count"><span id="tapToday">0</span> / 100 taps today</div><div class="progress"><i id="tapProgress"></i></div>
  </div>
- <div class="card feature" onclick="openPage('contestPage')" style="cursor:pointer"><div class="left"><div class="feature-icon">WIN</div><div><b>Weekly Contest</b><div class="muted">Watch ads, collect points & compete</div></div></div><span>â€º</span></div>
+ <div class="card feature" onclick="openPage('contestPage')" style="cursor:pointer"><div class="left"><div class="feature-icon">WIN</div><div><b>Weekly Contest</b><div class="muted">Watch ads, collect points & compete</div></div></div><span></span></div>
  <div class="section-title"><b>Quick Access</b></div>
- <div class="grid2"><button class="outline" onclick="openPage('earnPage')">ðŸ’° Earn More</button><button class="outline" onclick="openPage('withdrawPage')">ðŸ’¸ Withdraw</button></div>
+ <div class="grid2"><button class="outline" onclick="openPage('earnPage')"> Earn More</button><button class="outline" onclick="openPage('withdrawPage')"> Withdraw</button></div>
 </main>
 
 <section id="contestPage" class="page hidden">
@@ -64,7 +109,7 @@ button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
  <div class="card"><div class="balance-label">Your Total Points</div><div class="balance-num" id="points">0</div><div class="muted">Leaderboard updates live after valid ad watches.</div></div>
  <div class="card"><div class="feature"><div><b>Watch Ads +1 Point</b><div class="muted">Minimum watch time: 15 seconds</div></div><span class="yellow-pill">+1 POINT</span></div><button class="primary" style="margin-top:14px" onclick="startContestAd()">Watch Ads +1 Point</button></div>
   <div class="card" style="border:1px solid #e7b72f;background:linear-gradient(135deg,#fffdf4,#fff);box-shadow:0 12px 30px rgba(0,0,0,.07)"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><div style="font-size:18px">WIN <b>BABYDOGE Contest Qualified</b></div><span id="contestQualifiedBadge" class="status pending">NOT QUALIFIED</span></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:12px;font-weight:850"><span>Ads Progress</span><span><b id="contestAdsCount">0</b> / 400 ADS</span></div><div class="progress" style="height:11px;margin-top:8px"><i id="contestAdsProgress"></i></div><div class="notice" style="margin-top:12px"><b>Notice:</b> Complete 400 ads before the week ends to qualify. Only qualified users will receive rewards!</div></div>
- <div class="card feature" onclick="openPage('leaderPage')" style="cursor:pointer"><div class="left"><div class="feature-icon">ðŸ“Š</div><div><b>View Leaderboard</b><div class="muted">Top 20 weekly prizes</div></div></div><span>â€º</span></div>
+ <div class="card feature" onclick="openPage('leaderPage')" style="cursor:pointer"><div class="left"><div class="feature-icon">TOP</div><div><b>View Leaderboard</b><div class="muted">Top 20 weekly prizes</div></div></div><span></span></div>
 </section>
 
 <section id="leaderPage" class="page hidden">
@@ -74,7 +119,7 @@ button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
 
 <section id="earnPage" class="page hidden">
  <div class="page-head"><button class="back" onclick="goHome()">BACK</button><div class="title"><h2>Earn More</h2><p>More ways to earn BABYDOGE</p></div></div>
- <div class="card ad-card"><div class="feature"><div class="left"><img class="coin-logo" id="logo3" style="width:48px;height:48px"><div><div class="reward">+200,000 <small>BABYDOGE</small></div><div class="muted">Watch ads minimum 15 seconds</div></div></div></div><div class="notice" style="margin:14px 0">âš¡ Watch ads minimum 15 seconds to get reward. Returning early means no reward.</div><button class="primary" onclick="startRewardAd()">Watch Ads</button></div>
+ <div class="card ad-card"><div class="feature"><div class="left"><img class="coin-logo" id="logo3" style="width:48px;height:48px"><div><div class="reward">+200,000 <small>BABYDOGE</small></div><div class="muted">Watch ads minimum 15 seconds</div></div></div></div><div class="notice" style="margin:14px 0"> Watch ads minimum 15 seconds to get reward. Returning early means no reward.</div><button class="primary" onclick="startRewardAd()">Watch Ads</button></div>
  <div class="card"><div class="section-title" style="margin-top:0"><b>Your Ad Earnings</b><span class="yellow-pill">VALID</span></div><div class="grid2"><div class="mini"><b id="adsCount">0</b><span>Total Ads Watched</span></div><div class="mini"><b id="adEarn">0</b><span>Total Earned</span></div></div></div>
  <div class="section-title"><b>Telegram Tasks</b></div><div id="tasks"></div>
 </section>
@@ -88,15 +133,15 @@ button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
 <section id="profilePage" class="page hidden">
  <div class="page-head"><button class="back" onclick="goHome()">BACK</button><div class="title"><h2>Profile</h2><p>Your account details & support</p></div></div>
  <div class="card"><div class="balance-label">USER ID</div><div class="balance-num" id="userId" style="font-size:24px">-</div><div class="muted">Your unique 9-digit account ID</div></div>
- <div class="card"><b>Support</b><p class="muted">DM direct to owner for any app problem.</p><button class="outline" onclick="window.location.href='mailto:viranibhavy8@gmail.com'">ðŸ“§ viranibhavy8@gmail.com</button><button class="outline" style="margin-top:8px" onclick="window.open('https://t.me/BonkersHub','_blank')">Telegram: @BonkersHub</button></div>
+ <div class="card"><b>Support</b><p class="muted">DM direct to owner for any app problem.</p><button class="outline" onclick="window.location.href='mailto:viranibhavy8@gmail.com'"> viranibhavy8@gmail.com</button><button class="outline" style="margin-top:8px" onclick="window.open('https://t.me/BonkersHub','_blank')">Telegram: @BonkersHub</button></div>
  <button class="primary dark" onclick="openAdmin()">Admin Panel</button>
 </section>
 
-<nav class="nav"><button id="navHome" class="active" onclick="goHome()"><span class="ico">âŒ‚</span>Home</button><button id="navEarn" onclick="openPage('earnPage')"><span class="ico">â—ˆ</span>Earn</button><button id="navContest" onclick="openPage('contestPage')"><span class="ico">WIN</span>Contest</button><button id="navProfile" onclick="openPage('profilePage')"><span class="ico">â—‰</span>Profile</button></nav>
+<nav class="nav"><button id="navHome" class="active" onclick="goHome()"><span class="ico">HOME</span>Home</button><button id="navEarn" onclick="openPage('earnPage')"><span class="ico">EARN</span>Earn</button><button id="navContest" onclick="openPage('contestPage')"><span class="ico">WIN</span>Contest</button><button id="navProfile" onclick="openPage('profilePage')"><span class="ico">USER</span>Profile</button></nav>
 </div>
 
-<div class="modal-bg" id="infoModal"><div class="modal"><button class="x" onclick="closeModal('infoModal')">Ã—</button><h3 id="infoTitle">Notice</h3><p id="infoText"></p><button class="primary" onclick="closeModal('infoModal')">OK</button></div></div>
-<div class="modal-bg" id="adminModal"><div class="modal"><button class="x" onclick="closeModal('adminModal')">Ã—</button><h3>Admin Panel</h3><div class="admin-tabs" id="adminTabs"></div><div id="adminContent"></div></div></div>
+<div class="modal-bg" id="infoModal"><div class="modal"><button class="x" onclick="closeModal('infoModal')">X</button><h3 id="infoTitle">Notice</h3><p id="infoText"></p><button class="primary" onclick="closeModal('infoModal')">OK</button></div></div>
+<div class="modal-bg" id="adminModal"><div class="modal"><button class="x" onclick="closeModal('adminModal')">X</button><h3>Admin Panel</h3><div class="admin-tabs" id="adminTabs"></div><div id="adminContent"></div></div></div>
 <div class="maintenance-gate" id="maintenanceGate" role="dialog" aria-modal="true" aria-labelledby="maintenanceTitle">
  <div class="maintenance-panel">
   <div class="maintenance-icon">MAINTENANCE</div>
@@ -202,7 +247,7 @@ async function startRewardAd(){try{const d=await api("/api/reward-ad/start",{met
 async function completeRewardAd(){const started=Number(rewardAdStarted||localStorage.getItem("bd_reward_started")||0);const token=String(rewardAdToken||localStorage.getItem("bd_reward_token")||"");if(!started||!token)return;const elapsed=Date.now()-started;if(elapsed<15000){rewardAdStarted=0;rewardAdToken="";localStorage.removeItem("bd_reward_started");localStorage.removeItem("bd_reward_token");modal("Minimum 15 Seconds","Watch ads minimum 15 second. No reward was added.");return}try{const d=await api("/api/reward-ad/complete",{method:"POST",body:JSON.stringify({adToken:token})});setAccount(d.account);rewardAdStarted=0;rewardAdToken="";localStorage.removeItem("bd_reward_started");localStorage.removeItem("bd_reward_token");modal("+200,000 BABYDOGE","Your reward was added successfully. Total ads and total earnings were updated.");}catch(e){if(/minimum 15 second/i.test(e.message)){modal("Minimum 15 Seconds","Watch ads minimum 15 second. No reward was added.")}else{toast(e.message)}}}
 function resumePendingAds(){const c=Number(localStorage.getItem("bd_contest_started")||0);const ct=String(localStorage.getItem("bd_contest_token")||"");const r=Number(localStorage.getItem("bd_reward_started")||0);const rt=String(localStorage.getItem("bd_reward_token")||"");if(c&&ct){contestAdStarted=c;contestAdToken=ct;setTimeout(completeContestAd,80)}else if(r&&rt){rewardAdStarted=r;rewardAdToken=rt;setTimeout(completeRewardAd,80)}}
 window.addEventListener("pageshow",resumePendingAds);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")resumePendingAds()})
-async function loadLeaderboard(){try{const d=await api("/api/contest/leaderboard");let h='<table class="table"><thead><tr><th>No.</th><th>User ID</th><th>Point</th><th>Reward</th></tr></thead><tbody>';d.items.forEach(x=>{const tick=Number(x.points||0)>=400?'<span class="qualify-tick" title="400 ads completed">âœ“</span>':'';h+=`<tr class="rank${x.rank}"><td><b>${x.rank}</b></td><td>${x.userId}${tick}</td><td>${fmt(x.points)}</td><td>${fmt(x.reward)}</td></tr>`});h+='</tbody></table>';$("leaderboard").innerHTML=h}catch(e){$("leaderboard").innerHTML='<div class="empty">'+e.message+'</div>'}}
+async function loadLeaderboard(){try{const d=await api("/api/contest/leaderboard");let h='<table class="table"><thead><tr><th>No.</th><th>User ID</th><th>Point</th><th>Reward</th></tr></thead><tbody>';d.items.forEach(x=>{const tick=Number(x.points||0)>=400?'<span class="qualify-tick" title="400 ads completed">OK</span>':'';h+=`<tr class="rank${x.rank}"><td><b>${x.rank}</b></td><td>${x.userId}${tick}</td><td>${fmt(x.points)}</td><td>${fmt(x.reward)}</td></tr>`});h+='</tbody></table>';$("leaderboard").innerHTML=h}catch(e){$("leaderboard").innerHTML='<div class="empty">'+e.message+'</div>'}}
 async function loadTasks(){try{const d=await api("/api/tasks");$("tasks").innerHTML=d.tasks.length?d.tasks.map(t=>{const encoded=btoa(unescape(encodeURIComponent(t.link)));return `<div class="card task"><div><div class="task-name">${esc(t.name)}</div><div class="muted">+${fmt(t.reward)} BABYDOGE</div></div><button class="smallbtn" onclick="claimTask(${t.id},'${encoded}',${t.claimed})">${t.claimed?"Claimed":"Join & Claim"}</button></div>`}).join(""):'<div class="empty">No tasks available.</div>'}catch(e){$("tasks").innerHTML='<div class="empty">'+e.message+'</div>'}}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]))}
 async function claimTask(id,encodedLink,claimed){if(claimed)return;let link="";try{link=decodeURIComponent(escape(atob(encodedLink)))}catch{toast("Invalid task link");return}window.open(link,"_blank");setTimeout(async()=>{try{const d=await api("/api/tasks/"+id+"/claim",{method:"POST",body:"{}"});setAccount(d.account);toast("Task reward added");loadTasks()}catch(e){toast(e.message)}},1200)}
@@ -218,9 +263,9 @@ async function adminContest(c){c.innerHTML='<div class="card"><b>Reset Weekly Co
 async function resetContest(){if(!confirm("Reset weekly contest leaderboard?"))return;try{await api("/api/admin/contest/reset",{method:"POST",body:"{}"});toast("Leaderboard reset");}catch(e){toast(e.message)}}
 async function adminPrize(c){c.innerHTML='<label class="label">USER ID</label><input id="prizeUser" class="field" placeholder="123456789"><label class="label">BABYDOGE AMOUNT</label><input id="prizeAmount" class="field" type="number" placeholder="300000000"><button class="primary" onclick="addPrize()">Add Amount To User Balance</button>'}
 async function addPrize(){try{await api("/api/admin/contest/prize",{method:"POST",body:JSON.stringify({userId:$("prizeUser").value.trim(),amount:Number($("prizeAmount").value)})});toast("Amount added to user balance")}catch(e){toast(e.message)}}
-async function adminWithdraw(c){const d=await api("/api/admin/withdrawals");c.innerHTML='<div id="aw">'+(d.items.length?d.items.map(x=>`<div class="card"><b>${esc(x.userId)}</b><div class="muted">${fmt(x.amount)} BABYDOGE Â· ${esc(x.address)}</div><div class="muted">${new Date(x.createdAt).toLocaleString()}</div><div class="admin-tabs"><button onclick="setW(${x.id},'pending')">Pending</button><button onclick="setW(${x.id},'completed')">Completed</button><button onclick="setW(${x.id},'rejected')">Reject</button></div><span class="status ${x.status}">${x.status}</span></div>`).join(""):'<div class="empty">No withdrawals.</div>')+'</div>'}
+async function adminWithdraw(c){const d=await api("/api/admin/withdrawals");c.innerHTML='<div id="aw">'+(d.items.length?d.items.map(x=>`<div class="card"><b>${esc(x.userId)}</b><div class="muted">${fmt(x.amount)} BABYDOGE  |  ${esc(x.address)}</div><div class="muted">${new Date(x.createdAt).toLocaleString()}</div><div class="admin-tabs"><button onclick="setW(${x.id},'pending')">Pending</button><button onclick="setW(${x.id},'completed')">Completed</button><button onclick="setW(${x.id},'rejected')">Reject</button></div><span class="status ${x.status}">${x.status}</span></div>`).join(""):'<div class="empty">No withdrawals.</div>')+'</div>'}
 async function setW(id,status){try{await api("/api/admin/withdrawals/"+id,{method:"POST",body:JSON.stringify({status})});toast("Status updated");loadAdminPanel(3)}catch(e){toast(e.message)}}
-async function adminTasks(c){const d=await api("/api/admin/tasks");c.innerHTML='<div class="card"><label class="label">TASK NAME</label><input id="newTaskName" class="field" placeholder="Telegram Join Task"><label class="label">TELEGRAM LINK</label><input id="newTaskLink" class="field" placeholder="https://t.me/..."><label class="label">REWARD</label><input id="newTaskReward" class="field" type="number" value="500000"><button class="primary" onclick="createTask()">Create Task</button></div><div>'+d.tasks.map(t=>`<div class="card"><b>${esc(t.name)}</b><div class="muted">${fmt(t.reward)} BABYDOGE Â· ${esc(t.link)}</div></div>`).join("")+'</div>'}
+async function adminTasks(c){const d=await api("/api/admin/tasks");c.innerHTML='<div class="card"><label class="label">TASK NAME</label><input id="newTaskName" class="field" placeholder="Telegram Join Task"><label class="label">TELEGRAM LINK</label><input id="newTaskLink" class="field" placeholder="https://t.me/..."><label class="label">REWARD</label><input id="newTaskReward" class="field" type="number" value="500000"><button class="primary" onclick="createTask()">Create Task</button></div><div>'+d.tasks.map(t=>`<div class="card"><b>${esc(t.name)}</b><div class="muted">${fmt(t.reward)} BABYDOGE  |  ${esc(t.link)}</div></div>`).join("")+'</div>'}
 async function createTask(){try{await api("/api/admin/tasks",{method:"POST",body:JSON.stringify({name:$("newTaskName").value,link:$("newTaskLink").value,reward:Number($("newTaskReward").value)})});toast("Task created");loadAdminPanel(4)}catch(e){toast(e.message)}}
 async function adminUser(c){c.innerHTML='<label class="label">USER ID</label><input id="lookupUser" class="field" placeholder="123456789"><button class="primary" onclick="lookup()">Find User</button><div id="userResult" style="margin-top:12px"></div>'}
 async function lookup(){try{const d=await api("/api/admin/user/"+encodeURIComponent($("lookupUser").value));$("userResult").innerHTML=`<div class="card"><b>${esc(d.user.name)}</b><p class="muted">User ID: ${d.user.userId}<br>Balance: ${fmt(d.user.coinBalance)} BABYDOGE<br>Ads: ${fmt(d.user.adsCount)}<br>Ad Earn: ${fmt(d.user.adEarnings)}<br>Points: ${fmt(d.user.points)}<br>Withdrawn: ${fmt(d.user.totalWithdrawn)}</p><button class="primary dark" onclick="resetUser('${d.user.userId}')">Reset Full Account</button></div>`}catch(e){$("userResult").innerHTML='<div class="empty">'+e.message+'</div>'}}
