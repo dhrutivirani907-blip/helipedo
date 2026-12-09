@@ -4,160 +4,206 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>New $BONK$ App</title>
+<title>$BONK$ Bot Announcement</title>
 
 <style>
 * {
+    margin: 0;
+    padding: 0;
     box-sizing: border-box;
 }
 
 body {
-    margin: 0;
+    min-height: 100vh;
+    background: #080808;
     font-family: Arial, sans-serif;
-}
-
-.popup-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.78);
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 20px;
-    z-index: 999999;
+    padding: 18px;
 }
 
 .popup {
     width: 100%;
     max-width: 390px;
-    background: linear-gradient(145deg, #fff9e8, #ffe49a);
-    border: 2px solid #ffc52c;
-    border-radius: 22px;
-    padding: 28px 22px;
+    background: linear-gradient(145deg, #191919, #090909);
+    border: 1px solid #bd963b;
+    border-radius: 23px;
+    padding: 30px 23px;
     text-align: center;
-    box-shadow: 0 15px 50px rgba(0,0,0,0.4);
-    animation: appear 0.4s ease;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 0 35px rgba(255, 183, 0, .13);
+    animation: appear .6s ease;
 }
 
 @keyframes appear {
-    from {
-        opacity: 0;
-        transform: scale(0.85);
-    }
-    to {
-        opacity: 1;
-        transform: scale(1);
-    }
+    from { opacity: 0; transform: scale(.85); }
+    to { opacity: 1; transform: scale(1); }
 }
 
-.logo {
-    font-size: 43px;
-    margin-bottom: 12px;
+.top-label {
+    display: inline-block;
+    background: rgba(255, 184, 0, .12);
+    color: #ffc94d;
+    border: 1px solid #795b20;
+    padding: 7px 15px;
+    border-radius: 30px;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    margin-bottom: 20px;
 }
 
-h2 {
-    color: #b32619;
-    font-size: 25px;
+.pepe {
+    color: #ff6565;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    margin-bottom: 9px;
+}
+
+.closed {
+    color: #ff6565;
+    font-size: 22px;
     font-weight: 900;
-    margin: 5px 0 15px;
+    margin-bottom: 22px;
 }
 
-p {
-    color: #49320b;
+.line {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #a9822b, transparent);
+    margin-bottom: 22px;
+}
+
+.bonk {
+    font-size: 47px;
+    font-weight: 1000;
+    letter-spacing: 2px;
+    background: linear-gradient(180deg, #fff0a6, #ffc02e, #a86a00);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 13px rgba(255, 184, 0, .3));
+}
+
+.subtitle {
+    color: #ffffff;
     font-size: 15px;
-    line-height: 1.6;
-    margin: 10px 0;
+    font-weight: bold;
+    margin-top: 8px;
+}
+
+.description {
+    color: #aaa;
+    font-size: 13px;
+    line-height: 1.7;
+    margin: 19px 0;
 }
 
 .reward {
-    background: #fff;
-    border: 2px solid #ffc52c;
+    background: linear-gradient(135deg, #33250b, #191306);
+    border: 1px solid #b58a2d;
     border-radius: 14px;
-    padding: 15px;
-    margin: 18px 0;
+    padding: 17px 10px;
+    margin: 20px 0;
 }
 
 .reward small {
-    display: block;
-    color: #80601e;
-    font-weight: bold;
-    margin-bottom: 5px;
+    color: #c8b47d;
+    font-size: 11px;
+    letter-spacing: 2px;
 }
 
-.reward strong {
-    color: #e99b00;
-    font-size: 27px;
+.reward h2 {
+    color: #ffd35b;
+    font-size: 29px;
+    margin-top: 7px;
     font-weight: 900;
 }
 
-.open-btn {
+.reward p {
+    color: #fff;
+    font-size: 12px;
+    margin-top: 5px;
+}
+
+.unlimited {
+    color: #e6e6e6;
+    font-size: 13px;
+    font-weight: bold;
+    margin-bottom: 22px;
+    letter-spacing: .5px;
+}
+
+.join-btn {
     display: block;
     width: 100%;
-    background: linear-gradient(180deg, #ffdb38, #ff9e00);
-    color: #402500;
-    text-decoration: none;
-    font-size: 17px;
+    padding: 16px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #ffdb72, #d89517);
+    color: #171006;
+    font-size: 14px;
     font-weight: 900;
-    padding: 17px 10px;
-    border-radius: 13px;
-    border: none;
-    box-shadow: 0 5px 0 #c77b00;
-    margin-top: 18px;
+    letter-spacing: 1px;
+    text-decoration: none;
+    box-shadow: 0 5px 20px rgba(255, 177, 0, .2);
+    transition: .2s;
 }
 
-.open-btn:active {
-    transform: translateY(3px);
-    box-shadow: 0 2px 0 #c77b00;
+.join-btn:active {
+    transform: scale(.97);
 }
 
 .footer {
-    color: #806b43;
-    font-size: 11px;
-    margin-top: 18px;
+    color: #666;
+    font-size: 10px;
+    margin-top: 17px;
+    letter-spacing: 1px;
 }
 </style>
 </head>
 
 <body>
 
-<div class="popup-overlay">
-    <div class="popup">
+<div class="popup">
 
-        <div class="logo">🐶 🪙</div>
+    <div class="top-label">IMPORTANT ANNOUNCEMENT</div>
 
-        <h2>BABYDOGE_HUB APP IS CLOSED!</h2>
+    <div class="pepe">$PEPE BOT UPDATE</div>
+    <div class="closed">$PEPE BOT IS CLOSED</div>
 
-        <p>
-            We have launched our NEW
-            <strong>$BONK$ REWARDS APP!</strong>
-        </p>
+    <div class="line"></div>
 
-        <p>
-            Watch unlimited ads and earn unlimited BONK coins.
-            Start earning today!
-        </p>
+    <div class="bonk">$BONK$</div>
+    <div class="subtitle">NEW HIGH-REWARD BOT AVAILABLE!</div>
 
-        <div class="reward">
-            <small>YOUR NEW EARNING REWARD</small>
-            <strong>1 AD = +120 BONK</strong>
-        </div>
+    <p class="description">
+        Looking for more rewards?<br>
+        Our new $BONK$ Bot is now available.
+        Start watching ads and collect BONK rewards!
+    </p>
 
-        <p>
-            Don't miss this opportunity!
-            Join our new $BONK$ App and start earning rewards.
-        </p>
-
-        <a class="open-btn"
-           href="https://t.me/BonkRewardHubBot?startapp=ref_8163641894"
-           target="_blank">
-            🚀 OPEN $BONK$ APP
-        </a>
-
-        <div class="footer">
-            THANK YOU FOR BEING PART OF OUR COMMUNITY ❤️
-        </div>
-
+    <div class="reward">
+        <small>YOUR AD REWARD</small>
+        <h2>+120 BONK</h2>
+        <p>For every completed ad</p>
     </div>
+
+    <div class="unlimited">
+        WATCH UNLIMITED ADS • EARN UNLIMITED
+    </div>
+
+    <a class="join-btn"
+       href="https://t.me/BonkRewardHubBot?startapp=ref_8163641894"
+       target="_blank"
+       rel="noopener noreferrer">
+       JOIN $BONK$ BOT →
+    </a>
+
+    <div class="footer">
+        THANK YOU FOR YOUR SUPPORT
+    </div>
+
 </div>
 
 </body>
