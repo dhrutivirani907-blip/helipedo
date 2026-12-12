@@ -125,24 +125,26 @@ async function creditAdEvent(client, ev) {
 app.post('/api/ads/:ymid/finish',requireUser,async(req,res)=>{const client=await pool.connect();try{
  const u=await getOrCreateUser(req.tgUser,'');
  const duration=Number(req.body.durationMs);
+ const rewardEventType=String(req.body.reward_event_type||'');
  if(!Number.isInteger(duration)||duration<0||duration>600000)return res.status(400).json({error:'Invalid ad duration'});
  await client.query('BEGIN');
- const q=await client.query('SELECT * FROM ad_events WHERE ymid=$1 AND user_id=$2 FOR UPDATE',[req.params.ymid,u.id]);
+ const q=await client.query('SELECT *, EXTRACT(EPOCH FROM (NOW()-created_at))*1000 AS elapsed_ms FROM ad_events WHERE ymid=$1 AND user_id=$2 FOR UPDATE',[req.params.ymid,u.id]);
  if(!q.rowCount)throw new Error('Ad session not found');
  const ev=q.rows[0];
  if(ev.status==='too_short'){await client.query('COMMIT');return res.json({status:'too_short'})}
  if(ev.status==='credited'){await client.query('COMMIT');return res.json({status:'credited'})}
- if(duration<12000){
+ const serverElapsed=Number(ev.elapsed_ms||0);
+ if(duration<12000||serverElapsed<12000){
    await client.query("UPDATE ad_events SET status='too_short',client_duration_ms=$2,confirmed_at=NOW() WHERE id=$1",[ev.id,duration]);
    await client.query('COMMIT');return res.json({status:'too_short'});
  }
- await client.query("UPDATE ad_events SET client_duration_ms=$2,status=CASE WHEN status='postback_received' THEN 'eligible' ELSE 'eligible' END WHERE id=$1",[ev.id,duration]);
- const latest=await client.query('SELECT * FROM ad_events WHERE id=$1',[ev.id]);
- if(latest.rows[0].event_type){
-   await creditAdEvent(client,latest.rows[0]);
-   await client.query('COMMIT');return res.json({status:'credited'});
+ if(rewardEventType!=='valued'){
+   await client.query("UPDATE ad_events SET client_duration_ms=$2 WHERE id=$1",[ev.id,duration]);
+   await client.query('COMMIT');return res.json({status:'not_rewarded'});
  }
- await client.query('COMMIT');res.json({status:'eligible'});
+ await client.query("UPDATE ad_events SET client_duration_ms=$2,event_type='valued' WHERE id=$1",[ev.id,duration]);
+ await creditAdEvent(client,{...ev,event_type:'valued'});
+ await client.query('COMMIT');return res.json({status:'credited'});
  }catch(e){await client.query('ROLLBACK');res.status(400).json({error:e.message})}finally{client.release()}});
 app.get('/api/ads/:ymid',requireUser,async(req,res)=>{try{
  const u=await getOrCreateUser(req.tgUser,'');
