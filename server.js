@@ -35,6 +35,12 @@ app.use(session({
   cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 8*60*60*1000 }
 }));
 const userLimiter = rateLimit({ windowMs: 60*1000, limit: 60, standardHeaders: true, legacyHeaders: false });
+app.use('/api', (req,res,next)=>{
+ const raw=req.get('X-Telegram-Init-Data')||'';
+ console.info('[API]',req.method,req.path,'telegramInitDataPresent='+Boolean(raw),'telegramInitDataLength='+raw.length);
+ res.on('finish',()=>console.info('[API RESULT]',req.method,req.path,'status='+res.statusCode));
+ next();
+});
 app.use('/api', userLimiter);
 
 async function dbInit() {
@@ -84,7 +90,7 @@ function validateTelegram(initData) {
  const user=JSON.parse(p.get('user')||'{}'); if(!user.id) throw new Error('Telegram user not found.');
  return user;
 }
-function requireUser(req,res,next){try{req.tgUser=validateTelegram(req.get('X-Telegram-Init-Data'));next()}catch(e){console.warn('Telegram Mini App authentication rejected:',e.message,'User-Agent:',String(req.get('user-agent')||'').slice(0,160));res.status(401).json({error:e.message})}}
+function requireUser(req,res,next){try{req.tgUser=validateTelegram(req.get('X-Telegram-Init-Data'));next()}catch(e){console.warn('[TELEGRAM AUTH FAILED]',e.message);res.status(401).json({error:e.message,code:'TELEGRAM_AUTH_FAILED'})}}
 function requireAdmin(req,res,next){if(req.session?.isAdmin)return next();res.status(401).json({error:'Unauthorized'})}
 function userCode(){return 'CVG'+crypto.randomBytes(5).toString('hex').toUpperCase().slice(0,7)}
 async function telegram(method,payload){if(!BOT_TOKEN)throw new Error('Telegram bot token is not configured');const r=await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!d.ok)throw new Error(d.description||'Telegram API error');return d.result}
@@ -109,6 +115,7 @@ async function getOrCreateUser(tg, startParam) {
   await client.query('COMMIT');return inserted.rows[0];
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
+app.get('/api/health',(_req,res)=>res.json({ok:true,service:'BabyDoge Reward API'}));
 app.get('/api/me',requireUser,async(req,res)=>{try{
  const initParams=new URLSearchParams(req.get('X-Telegram-Init-Data')||'');const start=String(req.query.startapp || req.query.start_param || initParams.get('start_param') || '').trim();
  const u=await getOrCreateUser(req.tgUser,start);
