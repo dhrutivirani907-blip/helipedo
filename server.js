@@ -12,7 +12,6 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const BOT_USERNAME = (process.env.BOT_USERNAME || 'babydoge_earn_bot').replace(/^@/,'');
 const APP_SHORT_NAME = process.env.TELEGRAM_APP_SHORT_NAME || '';
-const APP_URL = (process.env.APP_URL || 'https://helipedo.onrender.com').replace(/\/$/, '');
 const CHANNEL_ID = process.env.TELEGRAM_CHANNEL_ID || '@BABYDOGEPAYMEN';
 const SUPPORT_USERNAME = process.env.SUPPORT_USERNAME || '@BonkersHub';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -22,9 +21,9 @@ const AD_REWARD = 300000n, REF_REWARD = 1000000n, MIN_WITHDRAW = 5000000n;
 
 if (!process.env.DATABASE_URL || !BOT_TOKEN || !ADMIN_PASSWORD || !SESSION_SECRET) {
   console.warn('Missing required env vars. Set DATABASE_URL, TELEGRAM_BOT_TOKEN, ADMIN_PASSWORD and SESSION_SECRET in Render.');
-}
 if (!POSTBACK_SECRET) console.warn('MONETAG_POSTBACK_SECRET is missing: ad rewards will NOT be credited until the Monetag postback secret is configured.');
 if (!APP_SHORT_NAME) console.warn('TELEGRAM_APP_SHORT_NAME is missing: configure the Mini App short name in Render for direct referral Mini App links.');
+}
 app.set('trust proxy', 1);
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
 app.use(express.json({ limit: '1mb' }));
@@ -69,6 +68,7 @@ async function dbInit() {
  CREATE TABLE IF NOT EXISTS admin_logs (
   id BIGSERIAL PRIMARY KEY, action TEXT NOT NULL, details JSONB, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
  );`);
+ await pool.query('ALTER TABLE ad_events ADD COLUMN IF NOT EXISTS client_duration_ms INTEGER');
 }
 function safeEqual(a,b){const aa=Buffer.from(String(a||'')),bb=Buffer.from(String(b||''));return aa.length===bb.length&&crypto.timingSafeEqual(aa,bb)}
 function validateTelegram(initData) {
@@ -113,21 +113,59 @@ app.get('/api/me',requireUser,async(req,res)=>{try{
  const initParams=new URLSearchParams(req.get('X-Telegram-Init-Data')||'');const start=req.query.startapp || req.query.start_param || initParams.get('start_param') || '';
  const u=await getOrCreateUser(req.tgUser,start);
  const link=APP_SHORT_NAME?`https://t.me/${BOT_USERNAME}/${APP_SHORT_NAME}?startapp=ref_${u.user_code}`:`https://t.me/${BOT_USERNAME}?start=ref_${u.user_code}`;
- res.json({user:{user_code:u.user_code,first_name:u.first_name,balance:u.balance,total_earned:u.total_earned,valid_ads:u.valid_ads,referral_count:u.referral_count},referral_link:link,support:SUPPORT_USERNAME,app_url:APP_URL});
+ res.json({user:{user_code:u.user_code,first_name:u.first_name,balance:u.balance,total_earned:u.total_earned,valid_ads:u.valid_ads,referral_count:u.referral_count},referral_link:link,support:SUPPORT_USERNAME});
  }catch(e){console.error(e);res.status(500).json({error:'Could not load account'})}});
 app.get('/api/tasks',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const q=await pool.query(`SELECT t.*, (c.id IS NOT NULL) completed FROM app_tasks t LEFT JOIN task_claims c ON c.task_id=t.id AND c.user_id=$1 WHERE t.active=TRUE ORDER BY t.id DESC`,[u.id]);res.json({tasks:q.rows})}catch(e){res.status(500).json({error:'Could not load tasks'})}});
 app.post('/api/tasks/:id/claim',requireUser,async(req,res)=>{const client=await pool.connect();try{const u=await getOrCreateUser(req.tgUser,'');await client.query('BEGIN');const t=await client.query('SELECT * FROM app_tasks WHERE id=$1 AND active=TRUE FOR UPDATE',[req.params.id]);if(!t.rowCount)throw new Error('Task is not available');const task=t.rows[0];if(!task.chat_id)throw new Error('This task does not have a Telegram verification chat configured.');const member=await telegram('getChatMember',{chat_id:task.chat_id,user_id:req.tgUser.id});if(!['member','administrator','creator'].includes(member.status) && !(member.status==='restricted' && member.is_member))throw new Error('Join the Telegram channel first, then try again.');const claim=await client.query('INSERT INTO task_claims(task_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id',[task.id,u.id]);if(!claim.rowCount)throw new Error('You have already claimed this task.');await client.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1 WHERE id=$2',[task.reward,u.id]);await client.query('COMMIT');res.json({ok:true})}catch(e){await client.query('ROLLBACK');res.status(400).json({error:e.message})}finally{client.release()}});
 app.post('/api/ads/start',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const ymid=crypto.randomUUID().replace(/-/g,'');await pool.query('INSERT INTO ad_events(ymid,user_id,reward) VALUES($1,$2,$3)',[ymid,u.id,AD_REWARD.toString()]);res.json({ymid})}catch(e){res.status(500).json({error:'Could not start ad session'})}});
-app.get('/monetag/postback',async(req,res)=>{try{
+async function creditAdEvent(client, ev) {
+ await client.query("UPDATE ad_events SET status='credited',confirmed_at=NOW() WHERE id=$1",[ev.id]);
+ await client.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1,valid_ads=valid_ads+1 WHERE id=$2',[ev.reward,ev.user_id]);
+}
+app.post('/api/ads/:ymid/finish',requireUser,async(req,res)=>{const client=await pool.connect();try{
+ const u=await getOrCreateUser(req.tgUser,'');
+ const duration=Number(req.body.durationMs);
+ if(!Number.isInteger(duration)||duration<0||duration>600000)return res.status(400).json({error:'Invalid ad duration'});
+ await client.query('BEGIN');
+ const q=await client.query('SELECT * FROM ad_events WHERE ymid=$1 AND user_id=$2 FOR UPDATE',[req.params.ymid,u.id]);
+ if(!q.rowCount)throw new Error('Ad session not found');
+ const ev=q.rows[0];
+ if(ev.status==='too_short'){await client.query('COMMIT');return res.json({status:'too_short'})}
+ if(ev.status==='credited'){await client.query('COMMIT');return res.json({status:'credited'})}
+ if(duration<12000){
+   await client.query("UPDATE ad_events SET status='too_short',client_duration_ms=$2,confirmed_at=NOW() WHERE id=$1",[ev.id,duration]);
+   await client.query('COMMIT');return res.json({status:'too_short'});
+ }
+ await client.query("UPDATE ad_events SET client_duration_ms=$2,status=CASE WHEN status='postback_received' THEN 'eligible' ELSE 'eligible' END WHERE id=$1",[ev.id,duration]);
+ const latest=await client.query('SELECT * FROM ad_events WHERE id=$1',[ev.id]);
+ if(latest.rows[0].event_type){
+   await creditAdEvent(client,latest.rows[0]);
+   await client.query('COMMIT');return res.json({status:'credited'});
+ }
+ await client.query('COMMIT');res.json({status:'eligible'});
+ }catch(e){await client.query('ROLLBACK');res.status(400).json({error:e.message})}finally{client.release()}});
+app.get('/api/ads/:ymid',requireUser,async(req,res)=>{try{
+ const u=await getOrCreateUser(req.tgUser,'');
+ const q=await pool.query('SELECT status FROM ad_events WHERE ymid=$1 AND user_id=$2',[req.params.ymid,u.id]);
+ if(!q.rowCount)return res.status(404).json({error:'Ad session not found'});
+ res.json({status:q.rows[0].status});
+ }catch(e){res.status(500).json({error:'Could not check ad reward status'})}});
+app.get('/monetag/postback',async(req,res)=>{const client=await pool.connect();try{
  if(!POSTBACK_SECRET || !safeEqual(req.query.key,POSTBACK_SECRET))return res.status(403).send('forbidden');
  const {ymid,reward_event_type,event_type}=req.query;
  if(!ymid || reward_event_type!=='valued')return res.status(200).send('ignored');
- const client=await pool.connect();try{await client.query('BEGIN');const ev=await client.query('SELECT * FROM ad_events WHERE ymid=$1 FOR UPDATE',[ymid]);if(!ev.rowCount||ev.rows[0].status!=='pending'){await client.query('COMMIT');return res.status(200).send('duplicate_or_unknown')}
- await client.query("UPDATE ad_events SET status='credited',event_type=$2,confirmed_at=NOW() WHERE id=$1",[ev.rows[0].id,event_type||'valued']);
- await client.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1,valid_ads=valid_ads+1 WHERE id=$2',[ev.rows[0].reward,ev.rows[0].user_id]);
- await client.query('COMMIT');res.status(200).send('credited');
- }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
- }catch(e){console.error('Postback error',e);res.status(500).send('error')}});
+ await client.query('BEGIN');
+ const q=await client.query('SELECT * FROM ad_events WHERE ymid=$1 FOR UPDATE',[ymid]);
+ if(!q.rowCount || ['credited','too_short'].includes(q.rows[0].status)){await client.query('COMMIT');return res.status(200).send('duplicate_or_ineligible')}
+ const ev=q.rows[0];
+ if(ev.status==='eligible' && Number(ev.client_duration_ms)>=12000){
+   await client.query('UPDATE ad_events SET event_type=$2 WHERE id=$1',[ev.id,event_type||'valued']);
+   await creditAdEvent(client,{...ev,event_type:event_type||'valued'});
+   await client.query('COMMIT');return res.status(200).send('credited');
+ }
+ await client.query("UPDATE ad_events SET status='postback_received',event_type=$2 WHERE id=$1",[ev.id,event_type||'valued']);
+ await client.query('COMMIT');res.status(200).send('postback_received_waiting_for_finish');
+ }catch(e){await client.query('ROLLBACK');console.error('Postback error',e);res.status(500).send('error')}finally{client.release()}});
 app.post('/api/withdrawals',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const address=String(req.body.address||'').trim(),amount=BigInt(String(req.body.amount||'0'));if(!/^0x[a-fA-F0-9]{40}$/.test(address))return res.status(400).json({error:'Enter a valid BEP-20 address'});if(amount<MIN_WITHDRAW)return res.status(400).json({error:'Minimum withdrawal is 5,000,000 BABYDOGE'});const c=await pool.connect();try{await c.query('BEGIN');const locked=await c.query('SELECT balance FROM app_users WHERE id=$1 FOR UPDATE',[u.id]);if(BigInt(locked.rows[0].balance)<amount)throw new Error('Insufficient available balance');await c.query('UPDATE app_users SET balance=balance-$1 WHERE id=$2',[amount.toString(),u.id]);const w=await c.query('INSERT INTO withdrawals(user_id,amount,wallet_address) VALUES($1,$2,$3) RETURNING id',[u.id,amount.toString(),address]);await c.query('COMMIT');res.json({ok:true,id:w.rows[0].id})}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}catch(e){res.status(400).json({error:e.message})}});
 app.get('/api/withdrawals',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const q=await pool.query('SELECT id,amount,wallet_address,status,admin_note,created_at FROM withdrawals WHERE user_id=$1 ORDER BY id DESC',[u.id]);res.json({requests:q.rows})}catch(e){res.status(500).json({error:'Could not load withdrawal history'})}});
 
