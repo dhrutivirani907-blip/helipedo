@@ -1,9 +1,8 @@
-
 {
   "name": "babydoge-reward-mini-app",
   "version": "1.0.0",
   "private": true,
-  "description": "BabyDoge Reward Mini App",
+  "description": "BabyDoge Telegram Mini App with verified ad rewards, referrals, tasks and manual withdrawals",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
