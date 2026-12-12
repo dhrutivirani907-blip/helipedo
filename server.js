@@ -17,7 +17,7 @@ const SUPPORT_USERNAME = process.env.SUPPORT_USERNAME || '@BonkersHub';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const POSTBACK_SECRET = process.env.MONETAG_POSTBACK_SECRET;
-const AD_REWARD = 300000n, REF_REWARD = 1000000n, MIN_WITHDRAW = 5000000n;
+const AD_REWARD = 300000n, REF_REWARD = 10000000n, MIN_WITHDRAW = 5000000n;
 
 if (!process.env.DATABASE_URL || !BOT_TOKEN || !ADMIN_PASSWORD || !SESSION_SECRET) {
   console.warn('Missing required env vars. Set DATABASE_URL, TELEGRAM_BOT_TOKEN, ADMIN_PASSWORD and SESSION_SECRET in Render.');
@@ -84,7 +84,7 @@ function validateTelegram(initData) {
  const user=JSON.parse(p.get('user')||'{}'); if(!user.id) throw new Error('Telegram user not found.');
  return user;
 }
-function requireUser(req,res,next){try{req.tgUser=validateTelegram(req.get('X-Telegram-Init-Data'));next()}catch(e){res.status(401).json({error:e.message})}}
+function requireUser(req,res,next){try{req.tgUser=validateTelegram(req.get('X-Telegram-Init-Data'));next()}catch(e){console.warn('Telegram Mini App authentication rejected:',e.message,'User-Agent:',String(req.get('user-agent')||'').slice(0,160));res.status(401).json({error:e.message})}}
 function requireAdmin(req,res,next){if(req.session?.isAdmin)return next();res.status(401).json({error:'Unauthorized'})}
 function userCode(){return 'CVG'+crypto.randomBytes(5).toString('hex').toUpperCase().slice(0,7)}
 async function telegram(method,payload){if(!BOT_TOKEN)throw new Error('Telegram bot token is not configured');const r=await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!d.ok)throw new Error(d.description||'Telegram API error');return d.result}
@@ -110,7 +110,7 @@ async function getOrCreateUser(tg, startParam) {
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/me',requireUser,async(req,res)=>{try{
- const initParams=new URLSearchParams(req.get('X-Telegram-Init-Data')||'');const start=req.query.startapp || req.query.start_param || initParams.get('start_param') || '';
+ const initParams=new URLSearchParams(req.get('X-Telegram-Init-Data')||'');const start=String(req.query.startapp || req.query.start_param || initParams.get('start_param') || '').trim();
  const u=await getOrCreateUser(req.tgUser,start);
  const link=APP_SHORT_NAME?`https://t.me/${BOT_USERNAME}/${APP_SHORT_NAME}?startapp=ref_${u.user_code}`:`https://t.me/${BOT_USERNAME}?start=ref_${u.user_code}`;
  res.json({user:{user_code:u.user_code,first_name:u.first_name,balance:u.balance,total_earned:u.total_earned,valid_ads:u.valid_ads,referral_count:u.referral_count},referral_link:link,support:SUPPORT_USERNAME});
