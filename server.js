@@ -366,22 +366,39 @@ app.post('/admin/api/withdrawals/:id',async(req,res)=>{
   await c.query('COMMIT');
   if(changed) await log('withdrawal_status',{id:req.params.id,status,amount:w.amount,user_code:w.user_code});
   let notification_sent=null, notification_error=null;
-  // Post the payment-proof template to the payment channel only when an
-  // admin changes a withdrawal from pending to completed. Never announce
-  // rejected requests as paid, and never send duplicate completion posts.
-  if(changed && status==='completed'){
-   const escapeHtml = value => String(value ?? '').replace(/[&<>\"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[ch]));
-   const amount = BigInt(String(w.amount)).toLocaleString('en-US');
-   const message = [
-    'ðŸ¶ <b>BABYDOGE REWARD â€” WITHDRAWAL SUCCESSFULLY PAID!</b> ðŸŽ‰âœ…',
-    'â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”',
-    'ðŸ’Ž <b>PAYMENT CONFIRMATION</b>',
-    `ðŸ†” <b>User ID:</b> <code>${escapeHtml(w.user_code)}</code>`,
-    `ðŸ’° <b>Amount Paid:</b> ${escapeHtml(amount)} BABYDOGE`,
-    `ðŸ‘› <b>Wallet Address:</b>\n<code>${escapeHtml(w.wallet_address || w.address)}</code>`,
-    'ðŸŸ¢ <b>Payment Status:</b> COMPLETED',
-    'â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”'
-   ].join('\n');
+  // Notify only once, on a real transition to completed/rejected.
+  if(changed && (status==='completed'||status==='rejected')){
+   // Telegram HTML parse mode keeps emoji/Unicode intact and formats bold/code safely.
+   const escapeHtml=(value)=>String(value??'').replace(/[&<>\"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[ch]));
+   const safeUser=escapeHtml(w.user_code);
+   const safeWallet=escapeHtml(w.wallet_address || w.address || 'Not available');
+   const safeAmount=escapeHtml(Number(w.amount).toLocaleString('en-US'));
+   const message = status === 'completed'
+    ? [
+       `ðŸ¶ <b>BABYDOGE REWARD â€” WITHDRAWAL SUCCESSFULLY PAID!</b> ðŸŽ‰âœ…`,
+       `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”`,
+       ``,
+       `ðŸ’Ž <b>PAYMENT CONFIRMATION</b>`,
+       `ðŸ†” <b>User ID:</b> <code>${safeUser}</code>`,
+       `ðŸ’° <b>Amount Paid:</b> ${safeAmount} BABYDOGE`,
+       `ðŸ‘› <b>Wallet Address:</b>`,
+       `<code>${safeWallet}</code>`,
+       `ðŸŸ¢ <b>Payment Status:</b> COMPLETED`,
+       `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”`
+      ].join('\n')
+    : [
+       `ðŸ¶ <b>BABYDOGE REWARD â€” WITHDRAWAL REJECTED</b>`,
+       `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”`,
+       ``,
+       `ðŸ’Ž <b>WITHDRAWAL UPDATE</b>`,
+       `ðŸ†” <b>User ID:</b> <code>${safeUser}</code>`,
+       `ðŸ’° <b>Amount:</b> ${safeAmount} BABYDOGE`,
+       `ðŸ‘› <b>Wallet Address:</b>`,
+       `<code>${safeWallet}</code>`,
+       `ðŸ”´ <b>Payment Status:</b> REJECTED`,
+       note ? `ðŸ“ <b>Reason:</b> ${escapeHtml(note)}` : '',
+       `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”`
+      ].filter(Boolean).join('\n');
    try{
     await telegram('sendMessage',{chat_id:CHANNEL_ID,text:message,parse_mode:'HTML'});
     notification_sent=true;
