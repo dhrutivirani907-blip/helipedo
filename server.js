@@ -115,6 +115,18 @@ async function dbInit() {
   SET address = COALESCE(NULLIF(address,''), wallet_address, ''),
       wallet_address = COALESCE(NULLIF(wallet_address,''), address, '')
   WHERE address IS NULL OR address = '' OR wallet_address IS NULL OR wallet_address = ''`);
+ // Replace the legacy amount check once. The API enforces the configured
+ // 5,000,000 minimum; the database check only rejects zero/negative amounts.
+ const positiveAmountCheck = await pool.query(`
+  SELECT 1 FROM pg_constraint
+  WHERE conrelid = 'withdrawals'::regclass
+    AND conname = 'withdrawals_amount_positive_check'
+    AND contype = 'c'
+ `);
+ if (!positiveAmountCheck.rowCount) {
+  await pool.query('ALTER TABLE withdrawals DROP CONSTRAINT IF EXISTS withdrawals_amount_check');
+  await pool.query('ALTER TABLE withdrawals ADD CONSTRAINT withdrawals_amount_positive_check CHECK (amount > 0)');
+ }
 
  // Repair older task schemas in-place. These are additive migrations: existing
  // task rows, user balances, claims and withdrawal records are not dropped.
