@@ -380,7 +380,7 @@ app.get('/api/withdrawals',requireUser,async(req,res)=>{try{const u=await getOrC
 
 app.get('/admin',(_req,res)=>res.sendFile(require('path').join(__dirname,'index.html')));
 app.get('/admin/api/session',(req,res)=>req.session?.isAdmin?res.json({ok:true}):res.status(401).json({error:'Unauthorized'}));
-app.post('/admin/api/login',rateLimit({windowMs:15*60*1000,limit:10}), (req,res)=>{if(!ADMIN_PASSWORD||!safeEqual(req.body.password,ADMIN_PASSWORD))return res.status(401).json({error:'Incorrect password'});req.session.regenerate(err=>{if(err)return res.status(500).json({error:'Could not create admin session'});req.session.isAdmin=true;req.session.save(()=>res.json({ok:true}))})});
+app.post('/admin/api/login',rateLimit({windowMs:15*60*1000,limit:100}), (req,res)=>{if(!ADMIN_PASSWORD||!safeEqual(req.body.password,ADMIN_PASSWORD))return res.status(401).json({error:'Incorrect password'});req.session.regenerate(err=>{if(err)return res.status(500).json({error:'Could not create admin session'});req.session.isAdmin=true;req.session.save(()=>res.json({ok:true}))})});
 app.use('/admin/api',requireAdmin);
 app.get('/admin/api/dashboard',async(_req,res)=>{try{const [users,ads,pending,rejected,withdrawals]=await Promise.all([
  pool.query('SELECT COUNT(*) n FROM app_users'),pool.query("SELECT COUNT(*) n FROM ad_events WHERE status='credited'"),pool.query("SELECT COUNT(*) n FROM withdrawals WHERE status='pending'"),pool.query("SELECT COUNT(*) n FROM withdrawals WHERE status='rejected'"),
