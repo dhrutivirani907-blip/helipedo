@@ -36,6 +36,10 @@ app.use(session({
 }));
 const userLimiter = rateLimit({ windowMs: 60*1000, limit: 60, standardHeaders: true, legacyHeaders: false });
 app.use('/api', (req,res,next)=>{
+ // Mini App account/referral responses must never be served from a stale browser cache.
+ res.set('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate');
+ res.set('Pragma','no-cache');
+ res.set('Expires','0');
  const raw=req.get('X-Telegram-Init-Data')||'';
  console.info('[API]',req.method,req.path,'telegramInitDataPresent='+Boolean(raw),'telegramInitDataLength='+raw.length);
  res.on('finish',()=>console.info('[API RESULT]',req.method,req.path,'status='+res.statusCode));
@@ -74,6 +78,9 @@ async function dbInit() {
  CREATE TABLE IF NOT EXISTS admin_logs (
   id BIGSERIAL PRIMARY KEY, action TEXT NOT NULL, details JSONB, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
  );`);
+ // Explicit migrations also cover databases created by older app versions.
+ await pool.query('ALTER TABLE app_users ADD COLUMN IF NOT EXISTS referral_count INTEGER NOT NULL DEFAULT 0');
+ await pool.query('ALTER TABLE app_users ADD COLUMN IF NOT EXISTS referred_by BIGINT REFERENCES app_users(id)');
  await pool.query('ALTER TABLE ad_events ADD COLUMN IF NOT EXISTS client_duration_ms INTEGER');
 }
 function safeEqual(a,b){const aa=Buffer.from(String(a||'')),bb=Buffer.from(String(b||''));return aa.length===bb.length&&crypto.timingSafeEqual(aa,bb)}
@@ -91,6 +98,20 @@ function validateTelegram(initData) {
  return user;
 }
 function requireUser(req,res,next){try{req.tgUser=validateTelegram(req.get('X-Telegram-Init-Data'));next()}catch(e){console.warn('[TELEGRAM AUTH FAILED]',e.message);res.status(401).json({error:e.message,code:'TELEGRAM_AUTH_FAILED'})}}
+function getTelegramStartParam(req){
+ const initData=req.get('X-Telegram-Init-Data')||'';
+ const initParams=new URLSearchParams(initData);
+ const candidates=[
+  req.query?.startapp, req.query?.start_param, req.query?.tgWebAppStartParam,
+  req.get('X-Telegram-Start-Param'), req.body?.start_param, req.body?.startapp,
+  initParams.get('start_param')
+ ];
+ for(const value of candidates){
+  const candidate=String(Array.isArray(value)?value[0]??'':value??'').trim();
+  if(candidate) return candidate.slice(0,64);
+ }
+ return '';
+}
 function requireAdmin(req,res,next){if(req.session?.isAdmin)return next();res.status(401).json({error:'Unauthorized'})}
 function userCode(){return 'CVG'+crypto.randomBytes(5).toString('hex').toUpperCase().slice(0,7)}
 async function telegram(method,payload){if(!BOT_TOKEN)throw new Error('Telegram bot token is not configured');const r=await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!d.ok)throw new Error(d.description||'Telegram API error');return d.result}
@@ -105,9 +126,10 @@ async function getOrCreateUser(tg, startParam) {
   const match=referralParam.match(/^ref_([A-Za-z0-9]+)$/i);
   let ref=null;
   if(match) {
-   const r=await client.query('SELECT id,telegram_id FROM app_users WHERE user_code=$1 FOR UPDATE',[match[1].toUpperCase()]);
+   const r=await client.query('SELECT id,telegram_id FROM app_users WHERE UPPER(user_code)=UPPER($1) FOR UPDATE',[match[1]]);
    if(r.rowCount && r.rows[0].telegram_id!==String(tg.id)) ref=r.rows[0];
   }
+  console.info('[REFERRAL CHECK] payloadPresent='+Boolean(referralParam)+' formatValid='+Boolean(match)+' referrerFound='+Boolean(ref)+' existingUser='+Boolean(q.rowCount));
   if(q.rowCount){
    const existing=q.rows[0];
    await client.query('UPDATE app_users SET first_name=$2,username=$3 WHERE id=$1',[existing.id,tg.first_name||'',tg.username||'']);
@@ -123,6 +145,7 @@ async function getOrCreateUser(tg, startParam) {
       'UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1,referral_count=referral_count+1 WHERE id=$2',
       [REF_REWARD.toString(),ref.id]
      );
+     console.info('[REFERRAL APPLIED] existing recently-created account attributed once');
     }
    }
    await client.query('COMMIT');
@@ -132,15 +155,17 @@ async function getOrCreateUser(tg, startParam) {
   for(let i=0;i<5;i++){const c=await client.query('SELECT 1 FROM app_users WHERE user_code=$1',[code]);if(!c.rowCount)break;code=userCode()}
   const inserted=await client.query(`INSERT INTO app_users(telegram_id,user_code,first_name,username,referred_by)
    VALUES($1,$2,$3,$4,$5) RETURNING *`,[String(tg.id),code,tg.first_name||'',tg.username||'',ref?.id||null]);
-  if(ref){await client.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1,referral_count=referral_count+1 WHERE id=$2',[REF_REWARD.toString(),ref.id])}
+  if(ref){
+   await client.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1,referral_count=referral_count+1 WHERE id=$2',[REF_REWARD.toString(),ref.id]);
+   console.info('[REFERRAL APPLIED] new account attributed once');
+  }
   await client.query('COMMIT');return inserted.rows[0];
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.get('/api/health',(_req,res)=>res.json({ok:true,service:'BabyDoge Reward API'}));
 app.get('/api/me',requireUser,async(req,res)=>{try{
- const initParams=new URLSearchParams(req.get('X-Telegram-Init-Data')||'');
- const rawStart=req.query.startapp || req.query.start_param || initParams.get('start_param') || '';
- const start=String(Array.isArray(rawStart)?rawStart[0]:rawStart).trim();
+ const start=getTelegramStartParam(req);
+ console.info('[REFERRAL START PARAM] present='+Boolean(start)+' validFormat='+/^ref_[A-Za-z0-9]+$/i.test(start));
  const u=await getOrCreateUser(req.tgUser,start);
  // Do not generate a bot-chat link as a fallback: it cannot reliably launch the Mini App.
  const link=APP_SHORT_NAME?`https://t.me/${BOT_USERNAME}/${APP_SHORT_NAME}?startapp=ref_${u.user_code}`:null;
