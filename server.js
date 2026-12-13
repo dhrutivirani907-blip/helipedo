@@ -100,10 +100,48 @@ async function dbInit() {
  await pool.query('ALTER TABLE ad_events ADD COLUMN IF NOT EXISTS client_duration_ms INTEGER');
  // Additive compatibility migrations for older withdrawal tables; existing rows are preserved.
  await pool.query(`ALTER TABLE withdrawals
+  ADD COLUMN IF NOT EXISTS user_id BIGINT REFERENCES app_users(id),
+  ADD COLUMN IF NOT EXISTS amount NUMERIC(30,0) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS wallet_address TEXT NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'pending',
   ADD COLUMN IF NOT EXISTS admin_note TEXT,
   ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`);
+
+ // Repair older task schemas in-place. These are additive migrations: existing
+ // task rows, user balances, claims and withdrawal records are not dropped.
+ await pool.query(`ALTER TABLE app_tasks
+  ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT 'Task',
+  ADD COLUMN IF NOT EXISTS link TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS chat_id TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS description TEXT,
+  ADD COLUMN IF NOT EXISTS reward NUMERIC(30,0) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE,
+  ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`);
+
+ // Ensure the claim table and the columns used by the API exist, even when an
+ // older deployment created only part of this schema.
+ await pool.query(`CREATE TABLE IF NOT EXISTS task_claims (
+  id BIGSERIAL PRIMARY KEY,
+  task_id BIGINT REFERENCES app_tasks(id),
+  user_id BIGINT REFERENCES app_users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+ )`);
+ await pool.query(`ALTER TABLE task_claims
+  ADD COLUMN IF NOT EXISTS id BIGSERIAL,
+  ADD COLUMN IF NOT EXISTS task_id BIGINT REFERENCES app_tasks(id),
+  ADD COLUMN IF NOT EXISTS user_id BIGINT REFERENCES app_users(id),
+  ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`);
+
+ // Keep existing claim rows and prevent duplicate claims going forward.
+ // A partial unique index avoids blocking migration if legacy rows contain NULLs.
+ await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS task_claims_id_uidx ON task_claims(id)`);
+ await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS task_claims_task_user_uidx
+  ON task_claims(task_id,user_id) WHERE task_id IS NOT NULL AND user_id IS NOT NULL`);
+ await pool.query(`CREATE INDEX IF NOT EXISTS withdrawals_user_id_id_idx
+  ON withdrawals(user_id,id DESC)`);
+ await pool.query(`CREATE INDEX IF NOT EXISTS app_tasks_active_id_idx
+  ON app_tasks(active,id DESC)`);
 }
 function safeEqual(a,b){const aa=Buffer.from(String(a||'')),bb=Buffer.from(String(b||''));return aa.length===bb.length&&crypto.timingSafeEqual(aa,bb)}
 function validateTelegram(initData) {
@@ -193,7 +231,7 @@ app.get('/api/me',requireUser,async(req,res)=>{try{
  const link=APP_SHORT_NAME?`https://t.me/${BOT_USERNAME}/${APP_SHORT_NAME}?startapp=ref_${u.user_code}`:null;
  res.json({user:{user_code:u.user_code,first_name:u.first_name,balance:u.balance,total_earned:u.total_earned,valid_ads:u.valid_ads,referral_count:u.referral_count},referral_link:link,referral_setup_required:!APP_SHORT_NAME,support:SUPPORT_USERNAME});
  }catch(e){console.error(e);res.status(500).json({error:'Could not load account'})}});
-app.get('/api/tasks',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const q=await pool.query(`SELECT t.*, (c.id IS NOT NULL) completed FROM app_tasks t LEFT JOIN task_claims c ON c.task_id=t.id AND c.user_id=$1 WHERE t.active=TRUE ORDER BY t.id DESC`,[u.id]);res.json({tasks:q.rows})}catch(e){res.status(500).json({error:'Could not load tasks'})}});
+app.get('/api/tasks',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const q=await pool.query(`SELECT t.*, (c.id IS NOT NULL) completed FROM app_tasks t LEFT JOIN task_claims c ON c.task_id=t.id AND c.user_id=$1 WHERE t.active=TRUE ORDER BY t.id DESC`,[u.id]);res.json({tasks:q.rows})}catch(e){console.error('[TASKS DATABASE ERROR]',e.code||'',e.message||e,e.detail||'');res.status(500).json({error:'Could not load tasks'})}});
 app.post('/api/tasks/:id/claim',requireUser,async(req,res)=>{const client=await pool.connect();try{const u=await getOrCreateUser(req.tgUser,'');await client.query('BEGIN');const t=await client.query('SELECT * FROM app_tasks WHERE id=$1 AND active=TRUE FOR UPDATE',[req.params.id]);if(!t.rowCount)throw new Error('Task is not available');const task=t.rows[0];if(!task.chat_id)throw new Error('This task does not have a Telegram verification chat configured.');const member=await telegram('getChatMember',{chat_id:task.chat_id,user_id:req.tgUser.id});if(!['member','administrator','creator'].includes(member.status) && !(member.status==='restricted' && member.is_member))throw new Error('Join the Telegram channel first, then try again.');const claim=await client.query('INSERT INTO task_claims(task_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id',[task.id,u.id]);if(!claim.rowCount)throw new Error('You have already claimed this task.');await client.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1 WHERE id=$2',[task.reward,u.id]);await client.query('COMMIT');res.json({ok:true})}catch(e){await client.query('ROLLBACK');res.status(400).json({error:e.message})}finally{client.release()}});
 app.post('/api/ads/start',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const ymid=crypto.randomUUID().replace(/-/g,'');await pool.query('INSERT INTO ad_events(ymid,user_id,reward) VALUES($1,$2,$3)',[ymid,u.id,AD_REWARD.toString()]);res.json({ymid})}catch(e){res.status(500).json({error:'Could not start ad session'})}});
 async function creditAdEvent(client, ev) {
@@ -250,7 +288,7 @@ app.get('/monetag/postback',async(req,res)=>{const client=await pool.connect();t
  await client.query("UPDATE ad_events SET status='postback_received',event_type=$2 WHERE id=$1",[ev.id,event_type||'valued']);
  await client.query('COMMIT');res.status(200).send('postback_received_waiting_for_finish');
  }catch(e){await client.query('ROLLBACK');console.error('Postback error',e);res.status(500).send('error')}finally{client.release()}});
-app.post('/api/withdrawals',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const address=String(req.body.address||'').trim(),amount=BigInt(String(req.body.amount||'0'));if(!/^0x[a-fA-F0-9]{40}$/.test(address))return res.status(400).json({error:'Enter a valid BEP-20 address'});if(amount<MIN_WITHDRAW)return res.status(400).json({error:'Minimum withdrawal is 5,000,000 BABYDOGE'});const c=await pool.connect();try{await c.query('BEGIN');const locked=await c.query('SELECT balance FROM app_users WHERE id=$1 FOR UPDATE',[u.id]);if(BigInt(locked.rows[0].balance)<amount)throw new Error('Insufficient available balance');await c.query('UPDATE app_users SET balance=balance-$1 WHERE id=$2',[amount.toString(),u.id]);const w=await c.query('INSERT INTO withdrawals(user_id,amount,wallet_address) VALUES($1,$2,$3) RETURNING id',[u.id,amount.toString(),address]);await c.query('COMMIT');res.json({ok:true,id:w.rows[0].id})}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}catch(e){res.status(400).json({error:e.message})}});
+app.post('/api/withdrawals',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const address=String(req.body.address||'').trim();let amount;try{amount=BigInt(String(req.body.amount||'0'))}catch(_){return res.status(400).json({error:'Enter a valid withdrawal amount'})}if(!/^0x[a-fA-F0-9]{40}$/.test(address))return res.status(400).json({error:'Enter a valid BEP-20 address'});if(amount<MIN_WITHDRAW)return res.status(400).json({error:'Minimum withdrawal is 5,000,000 BABYDOGE'});const c=await pool.connect();try{await c.query('BEGIN');const locked=await c.query('SELECT balance FROM app_users WHERE id=$1 FOR UPDATE',[u.id]);if(!locked.rowCount)throw new Error('User account not found');if(BigInt(locked.rows[0].balance)<amount)throw new Error('Insufficient available balance');await c.query('UPDATE app_users SET balance=balance-$1 WHERE id=$2',[amount.toString(),u.id]);const w=await c.query('INSERT INTO withdrawals(user_id,amount,wallet_address) VALUES($1,$2,$3) RETURNING id',[u.id,amount.toString(),address]);await c.query('COMMIT');res.json({ok:true,id:w.rows[0].id})}catch(e){await c.query('ROLLBACK');console.error('[WITHDRAWAL SUBMIT ERROR]',e.code||'',e.message||e,e.detail||'');throw e}finally{c.release()}}catch(e){res.status(500).json({error:e.message||'Could not submit withdrawal'})}});
 app.get('/api/withdrawals',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const q=await pool.query('SELECT id,amount,wallet_address,status,admin_note,created_at FROM withdrawals WHERE user_id=$1 ORDER BY id DESC',[u.id]);res.json({requests:q.rows})}catch(e){console.error('[WITHDRAWAL HISTORY ERROR]',e.code||'',e.message||e);res.status(500).json({error:'Could not load withdrawal history'})}});
 
 app.get('/admin',(_req,res)=>res.sendFile(require('path').join(__dirname,'index.html')));
@@ -290,7 +328,7 @@ app.post('/admin/api/withdrawals/:id',async(req,res)=>{
   // Notify only once, on a real transition to completed/rejected.
   if(changed && (status==='completed'||status==='rejected')){
    const message=[
-    `🐶 BabyDoge Reward — Withdrawal ${status.toUpperCase()}`,
+    `ðŸ¶ BabyDoge Reward â€” Withdrawal ${status.toUpperCase()}`,
     `User ID: ${w.user_code}`,
     `Amount: ${w.amount} BABYDOGE`,
     `Wallet: ${w.wallet_address}`,
