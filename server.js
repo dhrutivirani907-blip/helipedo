@@ -185,6 +185,31 @@ async function dbInit() {
        AND pg_get_constraintdef(c.oid) ILIKE '%REFERENCES job_accounts%'
    LOOP EXECUTE format('ALTER TABLE public.task_claims DROP CONSTRAINT %I',fk.conname); END LOOP;
  END $$`);
+
+ // Repair any legacy task_id foreign key that points to an old task table.
+ // The live task list and claim API both use app_tasks, so task_claims.task_id
+ // must reference app_tasks(id). NOT VALID preserves historical claim rows
+ // while enforcing the correct relationship for every new claim.
+ await pool.query(`DO $$
+ DECLARE fk RECORD;
+ BEGIN
+   FOR fk IN
+     SELECT c.conname
+     FROM pg_constraint c
+     JOIN unnest(c.conkey) AS k(attnum) ON TRUE
+     JOIN pg_attribute a
+       ON a.attrelid = c.conrelid AND a.attnum = k.attnum
+     WHERE c.conrelid = 'public.task_claims'::regclass
+       AND c.contype = 'f'
+       AND a.attname = 'task_id'
+   LOOP
+     EXECUTE format('ALTER TABLE public.task_claims DROP CONSTRAINT %I', fk.conname);
+   END LOOP;
+ END $$`);
+ await pool.query(`ALTER TABLE public.task_claims
+  ADD CONSTRAINT task_claims_task_id_fkey
+  FOREIGN KEY (task_id) REFERENCES public.app_tasks(id) NOT VALID`);
+
  await pool.query(`UPDATE task_claims SET user_id=account_id WHERE user_id IS NULL AND account_id IS NOT NULL`);
  await pool.query(`UPDATE task_claims SET account_id=user_id WHERE user_id IS NOT NULL AND account_id IS DISTINCT FROM user_id`);
  // Track that a user clicked JOIN. This deliberately does not claim to verify membership.
@@ -295,7 +320,7 @@ app.get('/api/me',requireUser,async(req,res)=>{try{
  }catch(e){console.error(e);res.status(500).json({error:'Could not load account'})}});
 app.get('/api/tasks',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const q=await pool.query(`SELECT t.*, (c.id IS NOT NULL) completed, (x.task_id IS NOT NULL) unlocked FROM app_tasks t LEFT JOIN task_claims c ON c.task_id=t.id AND c.user_id=$1 LEFT JOIN task_unlocks x ON x.task_id=t.id AND x.user_id=$1 WHERE t.active=TRUE ORDER BY t.id DESC`,[u.id]);res.json({tasks:q.rows})}catch(e){console.error('[TASKS DATABASE ERROR]',e.code||'',e.message||e,e.detail||'');res.status(500).json({error:'Could not load tasks'})}});
 app.post('/api/tasks/:id/unlock',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const t=await pool.query('SELECT id FROM app_tasks WHERE id=$1 AND active=TRUE',[req.params.id]);if(!t.rowCount)return res.status(404).json({error:'Task is not available'});await pool.query('INSERT INTO task_unlocks(task_id,user_id) VALUES($1,$2) ON CONFLICT(task_id,user_id) DO NOTHING',[req.params.id,u.id]);res.json({ok:true,unlocked:true})}catch(e){console.error('[TASK UNLOCK ERROR]',e.code||'',e.message||e,e.detail||'');res.status(500).json({error:'Could not unlock task'})}});
-app.post('/api/tasks/:id/claim',requireUser,async(req,res)=>{const client=await pool.connect();try{const u=await getOrCreateUser(req.tgUser,'');await client.query('BEGIN');const t=await client.query('SELECT * FROM app_tasks WHERE id=$1 AND active=TRUE FOR UPDATE',[req.params.id]);if(!t.rowCount)throw new Error('Task is not available');const task=t.rows[0];const unlocked=await client.query('SELECT 1 FROM task_unlocks WHERE task_id=$1 AND user_id=$2',[task.id,u.id]);if(!unlocked.rowCount)throw new Error('Please click JOIN first.');const claim=await client.query('INSERT INTO task_claims(task_id,user_id,account_id) VALUES($1,$2,$2) ON CONFLICT DO NOTHING RETURNING id',[task.id,u.id]);if(!claim.rowCount)throw new Error('You have already claimed this task.');await client.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1 WHERE id=$2',[task.reward,u.id]);await client.query('COMMIT');res.json({ok:true})}catch(e){await client.query('ROLLBACK');res.status(400).json({error:e.message})}finally{client.release()}});
+app.post('/api/tasks/:id/claim',requireUser,async(req,res)=>{const client=await pool.connect();try{const u=await getOrCreateUser(req.tgUser,'');await client.query('BEGIN');const t=await client.query('SELECT * FROM app_tasks WHERE id=$1 AND active=TRUE FOR UPDATE',[req.params.id]);if(!t.rowCount)throw new Error('Task is not available');const task=t.rows[0];const unlocked=await client.query('SELECT 1 FROM task_unlocks WHERE task_id=$1 AND user_id=$2',[task.id,u.id]);if(!unlocked.rowCount)throw new Error('Please click JOIN first.');const claim=await client.query('INSERT INTO task_claims(task_id,user_id,account_id) VALUES($1,$2,$2) ON CONFLICT DO NOTHING RETURNING id',[task.id,u.id]);if(!claim.rowCount)throw new Error('You have already claimed this task.');await client.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1 WHERE id=$2',[task.reward,u.id]);await client.query('COMMIT');res.json({ok:true})}catch(e){try{await client.query('ROLLBACK')}catch(rollbackError){console.error('[TASK CLAIM ROLLBACK ERROR]',rollbackError.message||rollbackError)}console.error('[TASK CLAIM ERROR]',e.code||'',e.constraint||'',e.message||e,e.detail||'');res.status(e.code==='23503'?500:400).json({error:e.code==='23503'?'Task database link is being repaired. Please try again after the server redeploys.':e.message})}finally{client.release()}});
 app.post('/api/ads/start',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const ymid=crypto.randomUUID().replace(/-/g,'');await pool.query('INSERT INTO ad_events(ymid,user_id,reward) VALUES($1,$2,$3)',[ymid,u.id,AD_REWARD.toString()]);res.json({ymid})}catch(e){res.status(500).json({error:'Could not start ad session'})}});
 async function creditAdEvent(client, ev) {
  await client.query("UPDATE ad_events SET status='credited',confirmed_at=NOW() WHERE id=$1",[ev.id]);
