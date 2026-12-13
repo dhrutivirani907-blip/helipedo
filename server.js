@@ -373,31 +373,34 @@ app.post('/admin/api/withdrawals/:id',async(req,res)=>{
    const safeUser=escapeHtml(w.user_code);
    const safeWallet=escapeHtml(w.wallet_address || w.address || 'Not available');
    const safeAmount=escapeHtml(Number(w.amount).toLocaleString('en-US'));
+   // Keep this notification block ASCII-only. Unicode escapes prevent source-file
+   // encoding changes from turning emoji/dividers into mojibake in Telegram.
+   const divider = '\u2501'.repeat(18);
    const message = status === 'completed'
     ? [
-       `ðŸ¶ <b>BABYDOGE REWARD â€” WITHDRAWAL SUCCESSFULLY PAID!</b> ðŸŽ‰âœ…`,
-       `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”`,
+       `\u{1F436} <b>BABYDOGE REWARD \u2014 WITHDRAWAL SUCCESSFULLY PAID!</b> \u{1F389}\u2705`,
+       divider,
        ``,
-       `ðŸ’Ž <b>PAYMENT CONFIRMATION</b>`,
-       `ðŸ†” <b>User ID:</b> <code>${safeUser}</code>`,
-       `ðŸ’° <b>Amount Paid:</b> ${safeAmount} BABYDOGE`,
-       `ðŸ‘› <b>Wallet Address:</b>`,
+       `\u{1F48E} <b>PAYMENT CONFIRMATION</b>`,
+       `\u{1F194} <b>User ID:</b> <code>${safeUser}</code>`,
+       `\u{1F4B0} <b>Amount Paid:</b> ${safeAmount} BABYDOGE`,
+       `\u{1F45B} <b>Wallet Address:</b>`,
        `<code>${safeWallet}</code>`,
-       `ðŸŸ¢ <b>Payment Status:</b> COMPLETED`,
-       `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”`
+       `\u{1F7E2} <b>Payment Status:</b> COMPLETED`,
+       divider
       ].join('\n')
     : [
-       `ðŸ¶ <b>BABYDOGE REWARD â€” WITHDRAWAL REJECTED</b>`,
-       `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”`,
+       `\u{1F436} <b>BABYDOGE REWARD \u2014 WITHDRAWAL REJECTED</b>`,
+       divider,
        ``,
-       `ðŸ’Ž <b>WITHDRAWAL UPDATE</b>`,
-       `ðŸ†” <b>User ID:</b> <code>${safeUser}</code>`,
-       `ðŸ’° <b>Amount:</b> ${safeAmount} BABYDOGE`,
-       `ðŸ‘› <b>Wallet Address:</b>`,
+       `\u{1F48E} <b>WITHDRAWAL UPDATE</b>`,
+       `\u{1F194} <b>User ID:</b> <code>${safeUser}</code>`,
+       `\u{1F4B0} <b>Amount:</b> ${safeAmount} BABYDOGE`,
+       `\u{1F45B} <b>Wallet Address:</b>`,
        `<code>${safeWallet}</code>`,
-       `ðŸ”´ <b>Payment Status:</b> REJECTED`,
-       note ? `ðŸ“ <b>Reason:</b> ${escapeHtml(note)}` : '',
-       `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”`
+       `\u{1F534} <b>Payment Status:</b> REJECTED`,
+       note ? `\u{1F4DD} <b>Reason:</b> ${escapeHtml(note)}` : '',
+       divider
       ].filter(Boolean).join('\n');
    try{
     await telegram('sendMessage',{chat_id:CHANNEL_ID,text:message,parse_mode:'HTML'});
