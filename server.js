@@ -366,18 +366,24 @@ app.post('/admin/api/withdrawals/:id',async(req,res)=>{
   await c.query('COMMIT');
   if(changed) await log('withdrawal_status',{id:req.params.id,status,amount:w.amount,user_code:w.user_code});
   let notification_sent=null, notification_error=null;
-  // Notify only once, on a real transition to completed/rejected.
-  if(changed && (status==='completed'||status==='rejected')){
-   const message=[
-    `ðŸ¶ BabyDoge Reward â€” Withdrawal ${status.toUpperCase()}`,
-    `User ID: ${w.user_code}`,
-    `Amount: ${w.amount} BABYDOGE`,
-    `Wallet: ${w.wallet_address}`,
-    `Status: ${status.toUpperCase()}`,
-    note ? `Note: ${note}` : ''
-   ].filter(Boolean).join('\n');
+  // Post the payment-proof template to the payment channel only when an
+  // admin changes a withdrawal from pending to completed. Never announce
+  // rejected requests as paid, and never send duplicate completion posts.
+  if(changed && status==='completed'){
+   const escapeHtml = value => String(value ?? '').replace(/[&<>\"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[ch]));
+   const amount = BigInt(String(w.amount)).toLocaleString('en-US');
+   const message = [
+    'ðŸ¶ <b>BABYDOGE REWARD â€” WITHDRAWAL SUCCESSFULLY PAID!</b> ðŸŽ‰âœ…',
+    'â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”',
+    'ðŸ’Ž <b>PAYMENT CONFIRMATION</b>',
+    `ðŸ†” <b>User ID:</b> <code>${escapeHtml(w.user_code)}</code>`,
+    `ðŸ’° <b>Amount Paid:</b> ${escapeHtml(amount)} BABYDOGE`,
+    `ðŸ‘› <b>Wallet Address:</b>\n<code>${escapeHtml(w.wallet_address || w.address)}</code>`,
+    'ðŸŸ¢ <b>Payment Status:</b> COMPLETED',
+    'â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”'
+   ].join('\n');
    try{
-    await telegram('sendMessage',{chat_id:CHANNEL_ID,text:message});
+    await telegram('sendMessage',{chat_id:CHANNEL_ID,text:message,parse_mode:'HTML'});
     notification_sent=true;
    }catch(e){
     notification_sent=false;
