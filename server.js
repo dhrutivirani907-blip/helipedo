@@ -111,6 +111,27 @@ async function dbInit() {
   ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`);
  // Keep both legacy wallet column names synchronized. Some deployed databases
  // require `address`, while this app/admin UI also reads `wallet_address`.
+ // Older deployments may have an account_id foreign key pointing at the
+ // unrelated legacy job_accounts table. This app's authenticated account is
+ // app_users.id, so remove only that obsolete FK and synchronize account_id
+ // with user_id. No withdrawal rows are deleted.
+ await pool.query(`DO $$
+ DECLARE fk RECORD;
+ BEGIN
+   FOR fk IN
+     SELECT c.conname
+     FROM pg_constraint c
+     WHERE c.conrelid = 'public.withdrawals'::regclass
+       AND c.contype = 'f'
+       AND pg_get_constraintdef(c.oid) ILIKE '%REFERENCES job_accounts%'
+   LOOP
+     EXECUTE format('ALTER TABLE public.withdrawals DROP CONSTRAINT %I', fk.conname);
+   END LOOP;
+ END $$`);
+ await pool.query(`UPDATE withdrawals
+  SET account_id = user_id
+  WHERE user_id IS NOT NULL AND account_id IS DISTINCT FROM user_id`);
+
  await pool.query(`UPDATE withdrawals
   SET address = COALESCE(NULLIF(address,''), wallet_address, ''),
       wallet_address = COALESCE(NULLIF(wallet_address,''), address, '')
