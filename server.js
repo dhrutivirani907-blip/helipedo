@@ -25,6 +25,22 @@ if (!process.env.DATABASE_URL || !BOT_TOKEN || !ADMIN_PASSWORD || !SESSION_SECRE
 if (!POSTBACK_SECRET) console.warn('MONETAG_POSTBACK_SECRET is missing: ad rewards will NOT be credited until the Monetag postback secret is configured.');
 if (!APP_SHORT_NAME) console.warn('TELEGRAM_APP_SHORT_NAME is missing: referral links will be disabled until the Telegram Mini App short name is configured.');
 app.set('trust proxy', 1);
+// Allow the GitHub Pages Mini App frontend to call this Render API.
+const allowedOrigins = new Set([
+ 'https://dhrutivirani907-blip.github.io',
+ 'https://helipedo.onrender.com'
+]);
+app.use((req,res,next)=>{
+ const origin=req.get('Origin');
+ if(origin && allowedOrigins.has(origin)){
+  res.setHeader('Access-Control-Allow-Origin',origin);
+  res.setHeader('Vary','Origin');
+  res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers','Content-Type,X-Telegram-Init-Data,X-Telegram-Start-Param');
+ }
+ if(req.method==='OPTIONS') return res.sendStatus(origin && allowedOrigins.has(origin) ? 204 : 403);
+ next();
+});
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false }));
@@ -82,6 +98,12 @@ async function dbInit() {
  await pool.query('ALTER TABLE app_users ADD COLUMN IF NOT EXISTS referral_count INTEGER NOT NULL DEFAULT 0');
  await pool.query('ALTER TABLE app_users ADD COLUMN IF NOT EXISTS referred_by BIGINT REFERENCES app_users(id)');
  await pool.query('ALTER TABLE ad_events ADD COLUMN IF NOT EXISTS client_duration_ms INTEGER');
+ // Additive compatibility migrations for older withdrawal tables; existing rows are preserved.
+ await pool.query(`ALTER TABLE withdrawals
+  ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'pending',
+  ADD COLUMN IF NOT EXISTS admin_note TEXT,
+  ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`);
 }
 function safeEqual(a,b){const aa=Buffer.from(String(a||'')),bb=Buffer.from(String(b||''));return aa.length===bb.length&&crypto.timingSafeEqual(aa,bb)}
 function validateTelegram(initData) {
@@ -229,7 +251,7 @@ app.get('/monetag/postback',async(req,res)=>{const client=await pool.connect();t
  await client.query('COMMIT');res.status(200).send('postback_received_waiting_for_finish');
  }catch(e){await client.query('ROLLBACK');console.error('Postback error',e);res.status(500).send('error')}finally{client.release()}});
 app.post('/api/withdrawals',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const address=String(req.body.address||'').trim(),amount=BigInt(String(req.body.amount||'0'));if(!/^0x[a-fA-F0-9]{40}$/.test(address))return res.status(400).json({error:'Enter a valid BEP-20 address'});if(amount<MIN_WITHDRAW)return res.status(400).json({error:'Minimum withdrawal is 5,000,000 BABYDOGE'});const c=await pool.connect();try{await c.query('BEGIN');const locked=await c.query('SELECT balance FROM app_users WHERE id=$1 FOR UPDATE',[u.id]);if(BigInt(locked.rows[0].balance)<amount)throw new Error('Insufficient available balance');await c.query('UPDATE app_users SET balance=balance-$1 WHERE id=$2',[amount.toString(),u.id]);const w=await c.query('INSERT INTO withdrawals(user_id,amount,wallet_address) VALUES($1,$2,$3) RETURNING id',[u.id,amount.toString(),address]);await c.query('COMMIT');res.json({ok:true,id:w.rows[0].id})}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}catch(e){res.status(400).json({error:e.message})}});
-app.get('/api/withdrawals',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const q=await pool.query('SELECT id,amount,wallet_address,status,admin_note,created_at FROM withdrawals WHERE user_id=$1 ORDER BY id DESC',[u.id]);res.json({requests:q.rows})}catch(e){res.status(500).json({error:'Could not load withdrawal history'})}});
+app.get('/api/withdrawals',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const q=await pool.query('SELECT id,amount,wallet_address,status,admin_note,created_at FROM withdrawals WHERE user_id=$1 ORDER BY id DESC',[u.id]);res.json({requests:q.rows})}catch(e){console.error('[WITHDRAWAL HISTORY ERROR]',e.code||'',e.message||e);res.status(500).json({error:'Could not load withdrawal history'})}});
 
 app.get('/admin',(_req,res)=>res.sendFile(require('path').join(__dirname,'index.html')));
 app.get('/admin/api/session',(req,res)=>req.session?.isAdmin?res.json({ok:true}):res.status(401).json({error:'Unauthorized'}));
