@@ -21,9 +21,9 @@ const AD_REWARD = 300000n, REF_REWARD = 10000000n, MIN_WITHDRAW = 5000000n;
 
 if (!process.env.DATABASE_URL || !BOT_TOKEN || !ADMIN_PASSWORD || !SESSION_SECRET) {
   console.warn('Missing required env vars. Set DATABASE_URL, TELEGRAM_BOT_TOKEN, ADMIN_PASSWORD and SESSION_SECRET in Render.');
-if (!POSTBACK_SECRET) console.warn('MONETAG_POSTBACK_SECRET is missing: ad rewards will NOT be credited until the Monetag postback secret is configured.');
-if (!APP_SHORT_NAME) console.warn('TELEGRAM_APP_SHORT_NAME is missing: configure the Mini App short name in Render for direct referral Mini App links.');
 }
+if (!POSTBACK_SECRET) console.warn('MONETAG_POSTBACK_SECRET is missing: ad rewards will NOT be credited until the Monetag postback secret is configured.');
+if (!APP_SHORT_NAME) console.warn('TELEGRAM_APP_SHORT_NAME is missing: referral links will be disabled until the Telegram Mini App short name is configured.');
 app.set('trust proxy', 1);
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
 app.use(express.json({ limit: '1mb' }));
@@ -102,9 +102,12 @@ async function getOrCreateUser(tg, startParam) {
   let q=await client.query('SELECT * FROM app_users WHERE telegram_id=$1 FOR UPDATE',[String(tg.id)]);
   if(q.rowCount){await client.query('UPDATE app_users SET first_name=$2,username=$3 WHERE id=$1',[q.rows[0].id,tg.first_name||'',tg.username||'']);await client.query('COMMIT');return (await pool.query('SELECT * FROM app_users WHERE id=$1',[q.rows[0].id])).rows[0]}
   let ref=null;
-  if(startParam && startParam.startsWith('ref_')) {
-   const code=startParam.slice(4);
-   const r=await client.query('SELECT id,telegram_id FROM app_users WHERE user_code=$1',[code]);
+  // Telegram Mini App startapp must contain ref_<user_code>. Validate it strictly.
+  const referralParam=String(startParam||'').trim();
+  const match=referralParam.match(/^ref_([A-Za-z0-9]+)$/);
+  if(match) {
+   const code=match[1];
+   const r=await client.query('SELECT id,telegram_id FROM app_users WHERE user_code=$1 FOR UPDATE',[code]);
    if(r.rowCount && r.rows[0].telegram_id!==String(tg.id)) ref=r.rows[0];
   }
   let code=userCode();
@@ -117,10 +120,13 @@ async function getOrCreateUser(tg, startParam) {
 }
 app.get('/api/health',(_req,res)=>res.json({ok:true,service:'BabyDoge Reward API'}));
 app.get('/api/me',requireUser,async(req,res)=>{try{
- const initParams=new URLSearchParams(req.get('X-Telegram-Init-Data')||'');const start=String(req.query.startapp || req.query.start_param || initParams.get('start_param') || '').trim();
+ const initParams=new URLSearchParams(req.get('X-Telegram-Init-Data')||'');
+ const rawStart=req.query.startapp || req.query.start_param || initParams.get('start_param') || '';
+ const start=String(Array.isArray(rawStart)?rawStart[0]:rawStart).trim();
  const u=await getOrCreateUser(req.tgUser,start);
- const link=APP_SHORT_NAME?`https://t.me/${BOT_USERNAME}/${APP_SHORT_NAME}?startapp=ref_${u.user_code}`:`https://t.me/${BOT_USERNAME}?start=ref_${u.user_code}`;
- res.json({user:{user_code:u.user_code,first_name:u.first_name,balance:u.balance,total_earned:u.total_earned,valid_ads:u.valid_ads,referral_count:u.referral_count},referral_link:link,support:SUPPORT_USERNAME});
+ // Do not generate a bot-chat link as a fallback: it cannot reliably launch the Mini App.
+ const link=APP_SHORT_NAME?`https://t.me/${BOT_USERNAME}/${APP_SHORT_NAME}?startapp=ref_${u.user_code}`:null;
+ res.json({user:{user_code:u.user_code,first_name:u.first_name,balance:u.balance,total_earned:u.total_earned,valid_ads:u.valid_ads,referral_count:u.referral_count},referral_link:link,referral_setup_required:!APP_SHORT_NAME,support:SUPPORT_USERNAME});
  }catch(e){console.error(e);res.status(500).json({error:'Could not load account'})}});
 app.get('/api/tasks',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const q=await pool.query(`SELECT t.*, (c.id IS NOT NULL) completed FROM app_tasks t LEFT JOIN task_claims c ON c.task_id=t.id AND c.user_id=$1 WHERE t.active=TRUE ORDER BY t.id DESC`,[u.id]);res.json({tasks:q.rows})}catch(e){res.status(500).json({error:'Could not load tasks'})}});
 app.post('/api/tasks/:id/claim',requireUser,async(req,res)=>{const client=await pool.connect();try{const u=await getOrCreateUser(req.tgUser,'');await client.query('BEGIN');const t=await client.query('SELECT * FROM app_tasks WHERE id=$1 AND active=TRUE FOR UPDATE',[req.params.id]);if(!t.rowCount)throw new Error('Task is not available');const task=t.rows[0];if(!task.chat_id)throw new Error('This task does not have a Telegram verification chat configured.');const member=await telegram('getChatMember',{chat_id:task.chat_id,user_id:req.tgUser.id});if(!['member','administrator','creator'].includes(member.status) && !(member.status==='restricted' && member.is_member))throw new Error('Join the Telegram channel first, then try again.');const claim=await client.query('INSERT INTO task_claims(task_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id',[task.id,u.id]);if(!claim.rowCount)throw new Error('You have already claimed this task.');await client.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1 WHERE id=$2',[task.reward,u.id]);await client.query('COMMIT');res.json({ok:true})}catch(e){await client.query('ROLLBACK');res.status(400).json({error:e.message})}finally{client.release()}});
@@ -145,7 +151,10 @@ app.post('/api/ads/:ymid/finish',requireUser,async(req,res)=>{const client=await
    await client.query("UPDATE ad_events SET status='too_short',client_duration_ms=$2,confirmed_at=NOW() WHERE id=$1",[ev.id,duration]);
    await client.query('COMMIT');return res.json({status:'too_short'});
  }
- if(rewardEventType!=='valued'){
+ // Either the SDK callback or the authenticated Monetag postback may arrive first.
+ // Credit only when at least one confirms a valued event and the watch duration is valid.
+ const postbackConfirmed=ev.status==='postback_received';
+ if(rewardEventType!=='valued' && !postbackConfirmed){
    await client.query("UPDATE ad_events SET client_duration_ms=$2 WHERE id=$1",[ev.id,duration]);
    await client.query('COMMIT');return res.json({status:'not_rewarded'});
  }
@@ -167,7 +176,8 @@ app.get('/monetag/postback',async(req,res)=>{const client=await pool.connect();t
  const q=await client.query('SELECT * FROM ad_events WHERE ymid=$1 FOR UPDATE',[ymid]);
  if(!q.rowCount || ['credited','too_short'].includes(q.rows[0].status)){await client.query('COMMIT');return res.status(200).send('duplicate_or_ineligible')}
  const ev=q.rows[0];
- if(ev.status==='eligible' && Number(ev.client_duration_ms)>=12000){
+ // The browser may finish before the postback; use the recorded valid duration.
+ if(Number(ev.client_duration_ms)>=12000){
    await client.query('UPDATE ad_events SET event_type=$2 WHERE id=$1',[ev.id,event_type||'valued']);
    await creditAdEvent(client,{...ev,event_type:event_type||'valued'});
    await client.query('COMMIT');return res.status(200).send('credited');
@@ -191,6 +201,8 @@ app.post('/admin/api/withdrawals/:id/address',async(req,res)=>{const address=Str
 app.post('/admin/api/tasks',async(req,res)=>{const name=String(req.body.name||'').trim(),link=String(req.body.link||'').trim(),chat=String(req.body.chat_id||'').trim(),description=String(req.body.description||'').trim();const reward=String(req.body.reward||'');if(!name||!/^https?:\/\/|^tg:/.test(link)||!chat||!/^\d+$|^@[\w]{5,}$/.test(chat)||!/^\d+$/.test(reward)||BigInt(reward)<=0n)return res.status(400).json({error:'Enter valid task name, URL, Telegram chat ID and positive reward'});try{await pool.query('INSERT INTO app_tasks(name,link,chat_id,description,reward) VALUES($1,$2,$3,$4,$5)',[name,link,chat,description,reward]);await log('task_created',{name,reward});res.json({ok:true})}catch(e){res.status(500).json({error:'Could not create task'})}});
 app.post('/admin/api/users/reset',async(req,res)=>{const code=String(req.body.user_code||'').trim();try{const q=await pool.query('UPDATE app_users SET balance=0,total_earned=0,valid_ads=0,referral_count=0 WHERE user_code=$1 RETURNING id',[code]);if(!q.rowCount)return res.status(404).json({error:'User not found'});await log('user_reset',{user_code:code});res.json({ok:true})}catch(e){res.status(500).json({error:'Reset failed'})}});
 app.post('/admin/api/broadcast',async(req,res)=>{const message=String(req.body.message||'').trim().slice(0,3500);if(!message)return res.status(400).json({error:'Message is required'});const users=await pool.query('SELECT telegram_id FROM app_users ORDER BY id');let sent=0,failed=0;for(const u of users.rows){try{await telegram('sendMessage',{chat_id:u.telegram_id,text:message});sent++}catch(e){failed++}await new Promise(r=>setTimeout(r,45))}await log('broadcast',{sent,failed});res.json({sent,failed})});
+// Unknown API endpoints must return JSON, never the HTML app shell.
+app.use('/api',(req,res)=>res.status(404).json({error:'API endpoint not found',path:req.path}));
 app.use(express.static(__dirname,{index:'index.html',dotfiles:'deny'}));
 app.get('*',(_req,res)=>res.sendFile(require('path').join(__dirname,'index.html')));
 dbInit().then(()=>app.listen(PORT,()=>console.log(`BabyDoge Reward server listening on ${PORT}`))).catch(e=>{console.error('Database initialization failed',e);process.exit(1)});
