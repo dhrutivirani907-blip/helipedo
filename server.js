@@ -100,15 +100,33 @@ async function getOrCreateUser(tg, startParam) {
  try{
   await client.query('BEGIN');
   let q=await client.query('SELECT * FROM app_users WHERE telegram_id=$1 FOR UPDATE',[String(tg.id)]);
-  if(q.rowCount){await client.query('UPDATE app_users SET first_name=$2,username=$3 WHERE id=$1',[q.rows[0].id,tg.first_name||'',tg.username||'']);await client.query('COMMIT');return (await pool.query('SELECT * FROM app_users WHERE id=$1',[q.rows[0].id])).rows[0]}
-  let ref=null;
-  // Telegram Mini App startapp must contain ref_<user_code>. Validate it strictly.
+  // Read the referral payload from Telegram start_param or the explicit API fallback.
   const referralParam=String(startParam||'').trim();
-  const match=referralParam.match(/^ref_([A-Za-z0-9]+)$/);
+  const match=referralParam.match(/^ref_([A-Za-z0-9]+)$/i);
+  let ref=null;
   if(match) {
-   const code=match[1];
-   const r=await client.query('SELECT id,telegram_id FROM app_users WHERE user_code=$1 FOR UPDATE',[code]);
+   const r=await client.query('SELECT id,telegram_id FROM app_users WHERE user_code=$1 FOR UPDATE',[match[1].toUpperCase()]);
    if(r.rowCount && r.rows[0].telegram_id!==String(tg.id)) ref=r.rows[0];
+  }
+  if(q.rowCount){
+   const existing=q.rows[0];
+   await client.query('UPDATE app_users SET first_name=$2,username=$3 WHERE id=$1',[existing.id,tg.first_name||'',tg.username||'']);
+   // Repair a missed first-launch attribution only for recently-created, still-unreferred accounts.
+   // The referred_by column is set once, so this cannot pay a second inviter later.
+   if(ref && !existing.referred_by && new Date(existing.created_at).getTime() >= Date.now()-24*60*60*1000){
+    const attached=await client.query(
+     'UPDATE app_users SET referred_by=$1 WHERE id=$2 AND referred_by IS NULL RETURNING id',
+     [ref.id,existing.id]
+    );
+    if(attached.rowCount){
+     await client.query(
+      'UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1,referral_count=referral_count+1 WHERE id=$2',
+      [REF_REWARD.toString(),ref.id]
+     );
+    }
+   }
+   await client.query('COMMIT');
+   return (await pool.query('SELECT * FROM app_users WHERE id=$1',[existing.id])).rows[0];
   }
   let code=userCode();
   for(let i=0;i<5;i++){const c=await client.query('SELECT 1 FROM app_users WHERE user_code=$1',[code]);if(!c.rowCount)break;code=userCode()}
@@ -196,13 +214,67 @@ app.get('/admin/api/dashboard',async(_req,res)=>{try{const [users,ads,pending,re
  pool.query('SELECT COUNT(*) n FROM app_users'),pool.query("SELECT COUNT(*) n FROM ad_events WHERE status='credited'"),pool.query("SELECT COUNT(*) n FROM withdrawals WHERE status='pending'"),pool.query("SELECT COUNT(*) n FROM withdrawals WHERE status='rejected'"),
  pool.query(`SELECT w.*,u.user_code,u.first_name FROM withdrawals w JOIN app_users u ON u.id=w.user_id ORDER BY w.id DESC LIMIT 200`)]);
  res.json({stats:{users:users.rows[0].n,ads:ads.rows[0].n,pending:pending.rows[0].n,rejected:rejected.rows[0].n},withdrawals:withdrawals.rows})}catch(e){res.status(500).json({error:'Dashboard query failed'})}});
-app.post('/admin/api/withdrawals/:id',async(req,res)=>{const status=req.body.status,note=String(req.body.note||'').slice(0,500);if(!['pending','completed','rejected'].includes(status))return res.status(400).json({error:'Invalid status'});const c=await pool.connect();try{await c.query('BEGIN');const q=await c.query('SELECT w.*,u.telegram_id,u.user_code FROM withdrawals w JOIN app_users u ON u.id=w.user_id WHERE w.id=$1 FOR UPDATE',[req.params.id]);if(!q.rowCount)throw new Error('Request not found');const w=q.rows[0];if(w.status!=='pending'&&status!==w.status)throw new Error('Only pending requests can be changed');if(w.status==='pending'&&status==='rejected')await c.query('UPDATE app_users SET balance=balance+$1 WHERE id=$2',[w.amount,w.user_id]);await c.query('UPDATE withdrawals SET status=$1,admin_note=$2,updated_at=NOW() WHERE id=$3',[status,note,req.params.id]);await c.query('COMMIT');await log('withdrawal_status',{id:req.params.id,status,amount:w.amount,user_code:w.user_code});if(status==='completed'||status==='rejected'){const message=`🐶 BabyDoge Reward — Withdrawal ${status.toUpperCase()}\\nUser ID: ${w.user_code}\\nAmount: ${w.amount} BABYDOGE\\nWallet: ${w.wallet_address}\\nStatus: ${status}\\n${note?`Note: ${note}`:''}`;try{await telegram('sendMessage',{chat_id:CHANNEL_ID,text:message})}catch(e){console.error('Payment channel notification failed:',e.message)}}res.json({ok:true})}catch(e){await c.query('ROLLBACK');res.status(400).json({error:e.message})}finally{c.release()}});
+app.post('/admin/api/withdrawals/:id',async(req,res)=>{
+ const status=req.body.status;
+ const note=String(req.body.note||'').slice(0,500);
+ if(!['pending','completed','rejected'].includes(status))return res.status(400).json({error:'Invalid status'});
+ const c=await pool.connect();
+ try{
+  await c.query('BEGIN');
+  const q=await c.query(
+   'SELECT w.*,u.telegram_id,u.user_code FROM withdrawals w JOIN app_users u ON u.id=w.user_id WHERE w.id=$1 FOR UPDATE',
+   [req.params.id]
+  );
+  if(!q.rowCount)throw new Error('Request not found');
+  const w=q.rows[0];
+  if(w.status!=='pending' && status!==w.status)throw new Error('Only pending requests can be changed');
+  const changed=w.status!==status;
+  if(changed && w.status==='pending' && status==='rejected'){
+   await c.query('UPDATE app_users SET balance=balance+$1 WHERE id=$2',[w.amount,w.user_id]);
+  }
+  if(changed){
+   await c.query('UPDATE withdrawals SET status=$1,admin_note=$2,updated_at=NOW() WHERE id=$3',[status,note,req.params.id]);
+  } else if(note!==String(w.admin_note||'')){
+   await c.query('UPDATE withdrawals SET admin_note=$1,updated_at=NOW() WHERE id=$2',[note,req.params.id]);
+  }
+  await c.query('COMMIT');
+  if(changed) await log('withdrawal_status',{id:req.params.id,status,amount:w.amount,user_code:w.user_code});
+  let notification_sent=null, notification_error=null;
+  // Notify only once, on a real transition to completed/rejected.
+  if(changed && (status==='completed'||status==='rejected')){
+   const message=[
+    `🐶 BabyDoge Reward — Withdrawal ${status.toUpperCase()}`,
+    `User ID: ${w.user_code}`,
+    `Amount: ${w.amount} BABYDOGE`,
+    `Wallet: ${w.wallet_address}`,
+    `Status: ${status.toUpperCase()}`,
+    note ? `Note: ${note}` : ''
+   ].filter(Boolean).join('\n');
+   try{
+    await telegram('sendMessage',{chat_id:CHANNEL_ID,text:message});
+    notification_sent=true;
+   }catch(e){
+    notification_sent=false;
+    notification_error=e.message;
+    console.error('Payment channel notification failed:',e.message);
+   }
+  }
+  res.json({ok:true,notification_sent,notification_error});
+ }catch(e){
+  await c.query('ROLLBACK');
+  res.status(400).json({error:e.message});
+ }finally{c.release()}
+});
 app.post('/admin/api/withdrawals/:id/address',async(req,res)=>{const address=String(req.body.address||'').trim();if(!/^0x[a-fA-F0-9]{40}$/.test(address))return res.status(400).json({error:'Invalid BEP-20 address'});try{const q=await pool.query("UPDATE withdrawals SET wallet_address=$1,updated_at=NOW() WHERE id=$2 AND status='pending' RETURNING id",[address,req.params.id]);if(!q.rowCount)return res.status(404).json({error:'Pending request not found'});await log('withdrawal_address_edit',{id:req.params.id});res.json({ok:true})}catch(e){res.status(500).json({error:'Could not update address'})}});
 app.post('/admin/api/tasks',async(req,res)=>{const name=String(req.body.name||'').trim(),link=String(req.body.link||'').trim(),chat=String(req.body.chat_id||'').trim(),description=String(req.body.description||'').trim();const reward=String(req.body.reward||'');if(!name||!/^https?:\/\/|^tg:/.test(link)||!chat||!/^\d+$|^@[\w]{5,}$/.test(chat)||!/^\d+$/.test(reward)||BigInt(reward)<=0n)return res.status(400).json({error:'Enter valid task name, URL, Telegram chat ID and positive reward'});try{await pool.query('INSERT INTO app_tasks(name,link,chat_id,description,reward) VALUES($1,$2,$3,$4,$5)',[name,link,chat,description,reward]);await log('task_created',{name,reward});res.json({ok:true})}catch(e){res.status(500).json({error:'Could not create task'})}});
 app.post('/admin/api/users/reset',async(req,res)=>{const code=String(req.body.user_code||'').trim();try{const q=await pool.query('UPDATE app_users SET balance=0,total_earned=0,valid_ads=0,referral_count=0 WHERE user_code=$1 RETURNING id',[code]);if(!q.rowCount)return res.status(404).json({error:'User not found'});await log('user_reset',{user_code:code});res.json({ok:true})}catch(e){res.status(500).json({error:'Reset failed'})}});
 app.post('/admin/api/broadcast',async(req,res)=>{const message=String(req.body.message||'').trim().slice(0,3500);if(!message)return res.status(400).json({error:'Message is required'});const users=await pool.query('SELECT telegram_id FROM app_users ORDER BY id');let sent=0,failed=0;for(const u of users.rows){try{await telegram('sendMessage',{chat_id:u.telegram_id,text:message});sent++}catch(e){failed++}await new Promise(r=>setTimeout(r,45))}await log('broadcast',{sent,failed});res.json({sent,failed})});
 // Unknown API endpoints must return JSON, never the HTML app shell.
 app.use('/api',(req,res)=>res.status(404).json({error:'API endpoint not found',path:req.path}));
+// Unknown API endpoints must return JSON, never the HTML Mini App shell.
+app.use('/api',(req,res)=>res.status(404).json({error:`API route not found: ${req.method} ${req.originalUrl}`,code:'API_ROUTE_NOT_FOUND'}));
+app.use('/admin/api',(req,res)=>res.status(404).json({error:`Admin API route not found: ${req.method} ${req.originalUrl}`}));
 app.use(express.static(__dirname,{index:'index.html',dotfiles:'deny'}));
-app.get('*',(_req,res)=>res.sendFile(require('path').join(__dirname,'index.html')));
+// Keep the SPA fallback away from API/admin paths. A RegExp route works across Express 4/5.
+app.get(/^\/(?!api(?:\/|$)|admin(?:\/|$)).*/,(_req,res)=>res.sendFile(require('path').join(__dirname,'index.html')));
 dbInit().then(()=>app.listen(PORT,()=>console.log(`BabyDoge Reward server listening on ${PORT}`))).catch(e=>{console.error('Database initialization failed',e);process.exit(1)});
