@@ -172,7 +172,28 @@ async function dbInit() {
   ADD COLUMN IF NOT EXISTS id BIGSERIAL,
   ADD COLUMN IF NOT EXISTS task_id BIGINT REFERENCES app_tasks(id),
   ADD COLUMN IF NOT EXISTS user_id BIGINT REFERENCES app_users(id),
+  ADD COLUMN IF NOT EXISTS account_id BIGINT REFERENCES app_users(id),
   ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`);
+ // Older installations may have a required account_id column on task_claims.
+ // Keep it populated with the authenticated app_users.id as well as user_id.
+ await pool.query(`DO $$
+ DECLARE fk RECORD;
+ BEGIN
+   FOR fk IN
+     SELECT c.conname FROM pg_constraint c
+     WHERE c.conrelid='public.task_claims'::regclass AND c.contype='f'
+       AND pg_get_constraintdef(c.oid) ILIKE '%REFERENCES job_accounts%'
+   LOOP EXECUTE format('ALTER TABLE public.task_claims DROP CONSTRAINT %I',fk.conname); END LOOP;
+ END $$`);
+ await pool.query(`UPDATE task_claims SET user_id=account_id WHERE user_id IS NULL AND account_id IS NOT NULL`);
+ await pool.query(`UPDATE task_claims SET account_id=user_id WHERE user_id IS NOT NULL AND account_id IS DISTINCT FROM user_id`);
+ // Track that a user clicked JOIN. This deliberately does not claim to verify membership.
+ await pool.query(`CREATE TABLE IF NOT EXISTS task_unlocks (
+  task_id BIGINT NOT NULL REFERENCES app_tasks(id),
+  user_id BIGINT NOT NULL REFERENCES app_users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY(task_id,user_id)
+ )`);
 
  // Keep existing claim rows and prevent duplicate claims going forward.
  // A partial unique index avoids blocking migration if legacy rows contain NULLs.
@@ -272,8 +293,9 @@ app.get('/api/me',requireUser,async(req,res)=>{try{
  const link=APP_SHORT_NAME?`https://t.me/${BOT_USERNAME}/${APP_SHORT_NAME}?startapp=ref_${u.user_code}`:null;
  res.json({user:{user_code:u.user_code,first_name:u.first_name,balance:u.balance,total_earned:u.total_earned,valid_ads:u.valid_ads,referral_count:u.referral_count},referral_link:link,referral_setup_required:!APP_SHORT_NAME,support:SUPPORT_USERNAME});
  }catch(e){console.error(e);res.status(500).json({error:'Could not load account'})}});
-app.get('/api/tasks',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const q=await pool.query(`SELECT t.*, (c.id IS NOT NULL) completed FROM app_tasks t LEFT JOIN task_claims c ON c.task_id=t.id AND c.user_id=$1 WHERE t.active=TRUE ORDER BY t.id DESC`,[u.id]);res.json({tasks:q.rows})}catch(e){console.error('[TASKS DATABASE ERROR]',e.code||'',e.message||e,e.detail||'');res.status(500).json({error:'Could not load tasks'})}});
-app.post('/api/tasks/:id/claim',requireUser,async(req,res)=>{const client=await pool.connect();try{const u=await getOrCreateUser(req.tgUser,'');await client.query('BEGIN');const t=await client.query('SELECT * FROM app_tasks WHERE id=$1 AND active=TRUE FOR UPDATE',[req.params.id]);if(!t.rowCount)throw new Error('Task is not available');const task=t.rows[0];if(!task.chat_id)throw new Error('This task does not have a Telegram verification chat configured.');const member=await telegram('getChatMember',{chat_id:task.chat_id,user_id:req.tgUser.id});if(!['member','administrator','creator'].includes(member.status) && !(member.status==='restricted' && member.is_member))throw new Error('Join the Telegram channel first, then try again.');const claim=await client.query('INSERT INTO task_claims(task_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id',[task.id,u.id]);if(!claim.rowCount)throw new Error('You have already claimed this task.');await client.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1 WHERE id=$2',[task.reward,u.id]);await client.query('COMMIT');res.json({ok:true})}catch(e){await client.query('ROLLBACK');res.status(400).json({error:e.message})}finally{client.release()}});
+app.get('/api/tasks',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const q=await pool.query(`SELECT t.*, (c.id IS NOT NULL) completed, (x.task_id IS NOT NULL) unlocked FROM app_tasks t LEFT JOIN task_claims c ON c.task_id=t.id AND c.user_id=$1 LEFT JOIN task_unlocks x ON x.task_id=t.id AND x.user_id=$1 WHERE t.active=TRUE ORDER BY t.id DESC`,[u.id]);res.json({tasks:q.rows})}catch(e){console.error('[TASKS DATABASE ERROR]',e.code||'',e.message||e,e.detail||'');res.status(500).json({error:'Could not load tasks'})}});
+app.post('/api/tasks/:id/unlock',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const t=await pool.query('SELECT id FROM app_tasks WHERE id=$1 AND active=TRUE',[req.params.id]);if(!t.rowCount)return res.status(404).json({error:'Task is not available'});await pool.query('INSERT INTO task_unlocks(task_id,user_id) VALUES($1,$2) ON CONFLICT(task_id,user_id) DO NOTHING',[req.params.id,u.id]);res.json({ok:true,unlocked:true})}catch(e){console.error('[TASK UNLOCK ERROR]',e.code||'',e.message||e,e.detail||'');res.status(500).json({error:'Could not unlock task'})}});
+app.post('/api/tasks/:id/claim',requireUser,async(req,res)=>{const client=await pool.connect();try{const u=await getOrCreateUser(req.tgUser,'');await client.query('BEGIN');const t=await client.query('SELECT * FROM app_tasks WHERE id=$1 AND active=TRUE FOR UPDATE',[req.params.id]);if(!t.rowCount)throw new Error('Task is not available');const task=t.rows[0];const unlocked=await client.query('SELECT 1 FROM task_unlocks WHERE task_id=$1 AND user_id=$2',[task.id,u.id]);if(!unlocked.rowCount)throw new Error('Please click JOIN first.');const claim=await client.query('INSERT INTO task_claims(task_id,user_id,account_id) VALUES($1,$2,$2) ON CONFLICT DO NOTHING RETURNING id',[task.id,u.id]);if(!claim.rowCount)throw new Error('You have already claimed this task.');await client.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1 WHERE id=$2',[task.reward,u.id]);await client.query('COMMIT');res.json({ok:true})}catch(e){await client.query('ROLLBACK');res.status(400).json({error:e.message})}finally{client.release()}});
 app.post('/api/ads/start',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const ymid=crypto.randomUUID().replace(/-/g,'');await pool.query('INSERT INTO ad_events(ymid,user_id,reward) VALUES($1,$2,$3)',[ymid,u.id,AD_REWARD.toString()]);res.json({ymid})}catch(e){res.status(500).json({error:'Could not start ad session'})}});
 async function creditAdEvent(client, ev) {
  await client.query("UPDATE ad_events SET status='credited',confirmed_at=NOW() WHERE id=$1",[ev.id]);
@@ -373,34 +395,31 @@ app.post('/admin/api/withdrawals/:id',async(req,res)=>{
    const safeUser=escapeHtml(w.user_code);
    const safeWallet=escapeHtml(w.wallet_address || w.address || 'Not available');
    const safeAmount=escapeHtml(Number(w.amount).toLocaleString('en-US'));
-   // Keep this notification block ASCII-only. Unicode escapes prevent source-file
-   // encoding changes from turning emoji/dividers into mojibake in Telegram.
-   const divider = '\u2501'.repeat(18);
    const message = status === 'completed'
     ? [
-       `\u{1F436} <b>BABYDOGE REWARD \u2014 WITHDRAWAL SUCCESSFULLY PAID!</b> \u{1F389}\u2705`,
-       divider,
+       `ðŸ¶ <b>BABYDOGE REWARD â€” WITHDRAWAL SUCCESSFULLY PAID!</b> ðŸŽ‰âœ…`,
+       `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”`,
        ``,
-       `\u{1F48E} <b>PAYMENT CONFIRMATION</b>`,
-       `\u{1F194} <b>User ID:</b> <code>${safeUser}</code>`,
-       `\u{1F4B0} <b>Amount Paid:</b> ${safeAmount} BABYDOGE`,
-       `\u{1F45B} <b>Wallet Address:</b>`,
+       `ðŸ’Ž <b>PAYMENT CONFIRMATION</b>`,
+       `ðŸ†” <b>User ID:</b> <code>${safeUser}</code>`,
+       `ðŸ’° <b>Amount Paid:</b> ${safeAmount} BABYDOGE`,
+       `ðŸ‘› <b>Wallet Address:</b>`,
        `<code>${safeWallet}</code>`,
-       `\u{1F7E2} <b>Payment Status:</b> COMPLETED`,
-       divider
+       `ðŸŸ¢ <b>Payment Status:</b> COMPLETED`,
+       `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”`
       ].join('\n')
     : [
-       `\u{1F436} <b>BABYDOGE REWARD \u2014 WITHDRAWAL REJECTED</b>`,
-       divider,
+       `ðŸ¶ <b>BABYDOGE REWARD â€” WITHDRAWAL REJECTED</b>`,
+       `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”`,
        ``,
-       `\u{1F48E} <b>WITHDRAWAL UPDATE</b>`,
-       `\u{1F194} <b>User ID:</b> <code>${safeUser}</code>`,
-       `\u{1F4B0} <b>Amount:</b> ${safeAmount} BABYDOGE`,
-       `\u{1F45B} <b>Wallet Address:</b>`,
+       `ðŸ’Ž <b>WITHDRAWAL UPDATE</b>`,
+       `ðŸ†” <b>User ID:</b> <code>${safeUser}</code>`,
+       `ðŸ’° <b>Amount:</b> ${safeAmount} BABYDOGE`,
+       `ðŸ‘› <b>Wallet Address:</b>`,
        `<code>${safeWallet}</code>`,
-       `\u{1F534} <b>Payment Status:</b> REJECTED`,
-       note ? `\u{1F4DD} <b>Reason:</b> ${escapeHtml(note)}` : '',
-       divider
+       `ðŸ”´ <b>Payment Status:</b> REJECTED`,
+       note ? `ðŸ“ <b>Reason:</b> ${escapeHtml(note)}` : '',
+       `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”`
       ].filter(Boolean).join('\n');
    try{
     await telegram('sendMessage',{chat_id:CHANNEL_ID,text:message,parse_mode:'HTML'});
@@ -418,7 +437,7 @@ app.post('/admin/api/withdrawals/:id',async(req,res)=>{
  }finally{c.release()}
 });
 app.post('/admin/api/withdrawals/:id/address',async(req,res)=>{const address=String(req.body.address||'').trim();if(!/^0x[a-fA-F0-9]{40}$/.test(address))return res.status(400).json({error:'Invalid BEP-20 address'});try{const q=await pool.query("UPDATE withdrawals SET address=$1,wallet_address=$1,updated_at=NOW() WHERE id=$2 AND status='pending' RETURNING id",[address,req.params.id]);if(!q.rowCount)return res.status(404).json({error:'Pending request not found'});await log('withdrawal_address_edit',{id:req.params.id});res.json({ok:true})}catch(e){res.status(500).json({error:'Could not update address'})}});
-app.post('/admin/api/tasks',async(req,res)=>{const name=String(req.body.name||'').trim(),link=String(req.body.link||'').trim(),chat=String(req.body.chat_id||'').trim(),description=String(req.body.description||'').trim();const reward=String(req.body.reward||'');if(!name||!/^https?:\/\/|^tg:/.test(link)||!chat||!/^\d+$|^@[\w]{5,}$/.test(chat)||!/^\d+$/.test(reward)||BigInt(reward)<=0n)return res.status(400).json({error:'Enter valid task name, URL, Telegram chat ID and positive reward'});try{await pool.query('INSERT INTO app_tasks(name,link,chat_id,description,reward) VALUES($1,$2,$3,$4,$5)',[name,link,chat,description,reward]);await log('task_created',{name,reward});res.json({ok:true})}catch(e){res.status(500).json({error:'Could not create task'})}});
+app.post('/admin/api/tasks',async(req,res)=>{const name=String(req.body.name||'').trim(),link=String(req.body.link||'').trim(),chat=String(req.body.chat_id||'').trim(),description=String(req.body.description||'').trim();const reward=String(req.body.reward||'');if(!name||!(/^(https?:\/\/|tg:)/i.test(link))||(chat&&!(/^\d+$|^@[\w]{5,}$/.test(chat)))||!/^\d+$/.test(reward)||BigInt(reward)<=0n)return res.status(400).json({error:'Enter a task name, valid task URL and positive reward'});try{await pool.query('INSERT INTO app_tasks(name,link,chat_id,description,reward) VALUES($1,$2,$3,$4,$5)',[name,link,chat,description,reward]);await log('task_created',{name,reward});res.json({ok:true})}catch(e){console.error('[TASK CREATE ERROR]',e);res.status(500).json({error:'Could not create task'})}});
 app.post('/admin/api/users/reset',async(req,res)=>{const code=String(req.body.user_code||'').trim();try{const q=await pool.query('UPDATE app_users SET balance=0,total_earned=0,valid_ads=0,referral_count=0 WHERE user_code=$1 RETURNING id',[code]);if(!q.rowCount)return res.status(404).json({error:'User not found'});await log('user_reset',{user_code:code});res.json({ok:true})}catch(e){res.status(500).json({error:'Reset failed'})}});
 app.post('/admin/api/broadcast',async(req,res)=>{const message=String(req.body.message||'').trim().slice(0,3500);if(!message)return res.status(400).json({error:'Message is required'});const users=await pool.query('SELECT telegram_id FROM app_users ORDER BY id');let sent=0,failed=0;for(const u of users.rows){try{await telegram('sendMessage',{chat_id:u.telegram_id,text:message});sent++}catch(e){failed++}await new Promise(r=>setTimeout(r,45))}await log('broadcast',{sent,failed});res.json({sent,failed})});
 // Unknown API endpoints must return JSON, never the HTML app shell.
