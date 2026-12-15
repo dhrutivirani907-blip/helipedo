@@ -21,7 +21,7 @@ const AD_REWARD = 400000n, REF_REWARD = 10000000n, MIN_WITHDRAW = 40000000n;
 if (!process.env.DATABASE_URL || !BOT_TOKEN || !ADMIN_PASSWORD || !SESSION_SECRET) {
   console.warn('Missing required env vars. Set DATABASE_URL, TELEGRAM_BOT_TOKEN, ADMIN_PASSWORD and SESSION_SECRET in Render.');
 }
-if (!POSTBACK_SECRET) console.warn('MONETAG_POSTBACK_SECRET is missing: optional Monetag postbacks are disabled; rewards use the server-side 15-second timer.');
+if (!POSTBACK_SECRET) console.warn('MONETAG_POSTBACK_SECRET is missing: ad rewards will NOT be credited until the Monetag postback secret is configured.');
 if (!APP_SHORT_NAME) console.warn('TELEGRAM_APP_SHORT_NAME is missing: referral links will be disabled until the Telegram Mini App short name is configured.');
 app.set('trust proxy', 1);
 // Allow the GitHub Pages Mini App frontend to call this Render API.
@@ -325,50 +325,33 @@ async function creditAdEvent(client, ev) {
  await client.query("UPDATE ad_events SET status='credited',confirmed_at=NOW() WHERE id=$1",[ev.id]);
  await client.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1,valid_ads=valid_ads+1 WHERE id=$2',[ev.reward,ev.user_id]);
 }
-app.post('/api/ads/:ymid/finish',requireUser,async(req,res)=>{
- const client=await pool.connect();
- try{
-  const u=await getOrCreateUser(req.tgUser,'');
-  const duration=Number(req.body.durationMs||0);
-  if(!Number.isFinite(duration)||duration<0||duration>600000)
-   return res.status(400).json({error:'Invalid ad duration'});
-  await client.query('BEGIN');
-  const q=await client.query(
-   'SELECT *, EXTRACT(EPOCH FROM (NOW()-created_at))*1000 AS elapsed_ms FROM ad_events WHERE ymid=$1 AND user_id=$2 FOR UPDATE',
-   [req.params.ymid,u.id]
-  );
-  if(!q.rowCount)throw new Error('Ad session not found');
-  const ev=q.rows[0];
-  if(ev.status==='too_short'){
-   await client.query('COMMIT');
-   return res.json({status:'too_short'});
-  }
-  if(ev.status==='credited'){
-   await client.query('COMMIT');
-   return res.json({status:'credited'});
-  }
-  // The 15-second eligibility check is measured by the server database clock.
-  const serverElapsed=Number(ev.elapsed_ms||0);
-  if(serverElapsed<15000){
-   await client.query(
-    "UPDATE ad_events SET status='too_short',client_duration_ms=$2,confirmed_at=NOW() WHERE id=$1",
-    [ev.id,Math.round(duration)]
-   );
-   await client.query('COMMIT');
-   return res.json({status:'too_short'});
-  }
-  await client.query(
-   "UPDATE ad_events SET client_duration_ms=$2,event_type='time_verified' WHERE id=$1",
-   [ev.id,Math.round(duration)]
-  );
-  await creditAdEvent(client,{...ev,event_type:'time_verified'});
-  await client.query('COMMIT');
-  return res.json({status:'credited'});
- }catch(e){
-  try{await client.query('ROLLBACK')}catch(rollbackError){console.error('[AD FINISH ROLLBACK ERROR]',rollbackError.message||rollbackError)}
-  res.status(400).json({error:e.message||'Could not finish ad session'});
- }finally{client.release()}
-});
+app.post('/api/ads/:ymid/finish',requireUser,async(req,res)=>{const client=await pool.connect();try{
+ const u=await getOrCreateUser(req.tgUser,'');
+ const duration=Number(req.body.durationMs);
+ const rewardEventType=String(req.body.reward_event_type||'');
+ if(!Number.isInteger(duration)||duration<0||duration>600000)return res.status(400).json({error:'Invalid ad duration'});
+ await client.query('BEGIN');
+ const q=await client.query('SELECT *, EXTRACT(EPOCH FROM (NOW()-created_at))*1000 AS elapsed_ms FROM ad_events WHERE ymid=$1 AND user_id=$2 FOR UPDATE',[req.params.ymid,u.id]);
+ if(!q.rowCount)throw new Error('Ad session not found');
+ const ev=q.rows[0];
+ if(ev.status==='too_short'){await client.query('COMMIT');return res.json({status:'too_short'})}
+ if(ev.status==='credited'){await client.query('COMMIT');return res.json({status:'credited'})}
+ const serverElapsed=Number(ev.elapsed_ms||0);
+ if(duration<12000||serverElapsed<12000){
+   await client.query("UPDATE ad_events SET status='too_short',client_duration_ms=$2,confirmed_at=NOW() WHERE id=$1",[ev.id,duration]);
+   await client.query('COMMIT');return res.json({status:'too_short'});
+ }
+ // Either the SDK callback or the authenticated Monetag postback may arrive first.
+ // Credit only when at least one confirms a valued event and the watch duration is valid.
+ const postbackConfirmed=ev.status==='postback_received';
+ if(rewardEventType!=='valued' && !postbackConfirmed){
+   await client.query("UPDATE ad_events SET client_duration_ms=$2 WHERE id=$1",[ev.id,duration]);
+   await client.query('COMMIT');return res.json({status:'not_rewarded'});
+ }
+ await client.query("UPDATE ad_events SET client_duration_ms=$2,event_type='valued' WHERE id=$1",[ev.id,duration]);
+ await creditAdEvent(client,{...ev,event_type:'valued'});
+ await client.query('COMMIT');return res.json({status:'credited'});
+ }catch(e){await client.query('ROLLBACK');res.status(400).json({error:e.message})}finally{client.release()}});
 app.get('/api/ads/:ymid',requireUser,async(req,res)=>{try{
  const u=await getOrCreateUser(req.tgUser,'');
  const q=await pool.query('SELECT status FROM ad_events WHERE ymid=$1 AND user_id=$2',[req.params.ymid,u.id]);
