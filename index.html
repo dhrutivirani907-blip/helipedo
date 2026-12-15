@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#100d19"><title>BabyDoge Reward</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-
+<script src="https://libtl.com/sdk.js" data-zone="12480021" data-sdk="show_12480021"></script>
 <style>
 :root{--bg:#100d19;--panel:#1b1727;--panel2:#241d32;--purple:#a78bfa;--purple2:#7c3aed;--white:#fff;--muted:#aaa2b8;--line:#352c46;--green:#35d49a;--red:#ff637d;--gold:#ffca58}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -10%,#34234c 0,#100d19 48%);font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--white);min-height:100vh}
@@ -28,7 +28,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer;border:0}.app{ma
 <header class="top"><div class="brand"><img id="brandLogo" alt="BabyDoge coin"><span>BabyDoge <span style="color:#c4a4ff">REWARD</span></span></div><button class="profile-btn" id="profileOpen" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c.7-4 3.3-6 8-6s7.3 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header>
 <main>
 <section id="home" class="page active">
-<div class="hero"><div class="balance-label">TOTAL BABYDOGE BALANCE</div><div class="balance-row"><img class="coin" id="heroLogo" alt=""><div><div class="amount" id="balance">0</div><div class="unit">BABYDOGE</div></div></div><button class="primary" id="watchBtn"> WATCH ADS - GET 400,000 BABYDOGE</button><div class="subtle" id="adHint">Open the ad link and keep it open for at least 15 seconds, then return here. Returning earlier gives no reward.</div></div>
+<div class="hero"><div class="balance-label">TOTAL BABYDOGE BALANCE</div><div class="balance-row"><img class="coin" id="heroLogo" alt=""><div><div class="amount" id="balance">0</div><div class="unit">BABYDOGE</div></div></div><button class="primary" id="watchBtn"> WATCH ADS - GET 400,000 BABYDOGE</button><div class="subtle" id="adHint">Watch a rewarded ad. Rewards are added only after Monetag confirms a valued event.</div></div>
 <div class="stats"><div class="stat"><small>TOTAL EARNED</small><strong id="earned">0</strong></div><div class="stat"><small>VALID ADS</small><strong id="adsCount">0</strong></div></div>
 <div class="section-title">Your activity</div><div class="card"><div class="row"><div><b>Daily rewards</b><div class="tiny">Your confirmed ad rewards appear here.</div></div><span class="pill">LIVE ACCOUNT</span></div></div>
 </section>
@@ -81,64 +81,7 @@ async function loadTasks(){try{const d=await api('/tasks');$('taskList').innerHT
 async function loadWithdrawals(){try{const d=await api('/withdrawals');$('withdrawList').innerHTML=d.requests.length?d.requests.map(w=>`<div class="card"><div class="row"><b>${fmt(w.amount)} BABYDOGE</b><span class="status ${w.status}">${w.status}</span></div><div class="tiny" style="margin-top:8px;word-break:break-all">${esc(w.wallet_address)}</div><div class="tiny">${new Date(w.created_at).toLocaleString()}</div>${w.admin_note?`<div class="tiny">${esc(w.admin_note)}</div>`:''}</div>`).join(''):'<div class="empty">No withdrawal requests yet.</div>'}catch(e){toast(e.message)}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function safeUrl(s){try{const u=new URL(s);return ['https:','http:','tg:'].includes(u.protocol)?u.href:'#'}catch{return '#'}}
-function startAdCooldown(){const btn=$('watchBtn');let left=15;btn.disabled=true;btn.textContent='WAIT '+left+'s';const timer=setInterval(()=>{left--;if(left<=0){clearInterval(timer);btn.disabled=false;btn.textContent='WATCH ADS - GET 400,000 BABYDOGE'}else btn.textContent='WAIT '+left+'s'},1000)}
-$('watchBtn').onclick=async()=>{
- if(adBusy)return;
- adBusy=true;
- const btn=$('watchBtn');
- btn.disabled=true;
- btn.textContent='OPENING AD LINK...';
- let adWindow=null, start=null, leftPage=false, adStartedAt=0;
- const waitForReturn=()=>new Promise(resolve=>{
-  let finished=false;
-  leftPage=document.hidden;
-  const cleanup=()=>{
-   document.removeEventListener('visibilitychange',onVisibility);
-   window.removeEventListener('blur',onBlur);
-   window.removeEventListener('focus',onFocus);
-  };
-  const finish=()=>{if(finished||!leftPage)return;finished=true;cleanup();resolve()};
-  const onVisibility=()=>{if(document.hidden)leftPage=true;else finish()};
-  const onBlur=()=>{leftPage=true};
-  const onFocus=()=>finish();
-  document.addEventListener('visibilitychange',onVisibility);
-  window.addEventListener('blur',onBlur);
-  window.addEventListener('focus',onFocus);
- });
- try{
-  // Open a blank tab synchronously from the button click so popup blockers allow it.
-  adWindow=window.open('about:blank','_blank');
-  if(!adWindow)throw new Error('The ad link was blocked. Allow pop-ups and try again.');
-  adWindow.opener=null;
-  start=await api('/ads/start',{method:'POST',body:'{}'});
-  const returned=waitForReturn();
-  adStartedAt=Date.now();
-  adWindow.location.href='https://uplcm.com/4/12497553';
-  btn.textContent='WAITING FOR AD...';
-  toast('Keep the ad link open for at least 15 seconds, then return here.');
-  await returned;
-  const watchedMs=Math.max(0,Date.now()-adStartedAt);
-  const finish=await api('/ads/'+encodeURIComponent(start.ymid)+'/finish',{
-   method:'POST',body:JSON.stringify({durationMs:Math.max(0,watchedMs)})
-  });
-  await refresh();
-  if(finish.status==='too_short'){
-   modal('No reward','You returned before 15 seconds. Keep the ad link open for at least 15 seconds to receive the reward.');
-   return;
-  }
-  if(finish.status==='credited'){
-   modal('Reward added','+400,000 BABYDOGE added to your total balance.');
-   return;
-  }
-  modal('Reward not added','This ad session could not be completed. Please try again.');
- }catch(e){
-  if(adWindow&&!adWindow.closed)try{adWindow.close()}catch(_){}
-  modal('Ad unavailable',e.message||'The ad link could not be opened.');
- }finally{
-  adBusy=false;
-  startAdCooldown();
- }
-};
+$('watchBtn').onclick=async()=>{if(adBusy)return;adBusy=true;$('watchBtn').disabled=true;$('watchBtn').textContent='LOADING REWARDED AD...';try{if(typeof window.show_12480021!=='function')throw new Error('Monetag SDK is not ready. Please try again.');const start=await api('/ads/start',{method:'POST',body:'{}'});const adStartedAt=Date.now();const result=await window.show_12480021({type:'end',ymid:start.ymid,requestVar:'home_reward'});const watchedMs=Date.now()-adStartedAt;const finish=await api('/ads/'+encodeURIComponent(start.ymid)+'/finish',{method:'POST',body:JSON.stringify({durationMs:watchedMs,reward_event_type:result?.reward_event_type||''})});if(watchedMs<12000||finish.status==='too_short'){await refresh();modal('Watch ads for at least 12 seconds','Please watch the ad for a minimum of 12 seconds. No reward was credited.');return;}if(finish.status==='credited'){await refresh();modal('Reward added','+400,000 BABYDOGE added to your total balance.');return;}if(result?.reward_event_type!=='valued'){await refresh();modal('Ad not rewarded','Monetag did not confirm this as a rewarded ad. No BABYDOGE was credited.');return;}await refresh();modal('Reward not credited','The ad reward could not be confirmed. Please try another ad.');}catch(e){modal('Ad unavailable',e.message||'The ad could not be completed. No reward was credited.')}finally{adBusy=false;$('watchBtn').disabled=false;$('watchBtn').textContent='WATCH ADS - GET 400,000 BABYDOGE'}};
 $('withdrawBtn').onclick=async()=>{const address=$('walletAddress').value.trim(),amount=Number($('withdrawAmount').value);if(!/^0x[a-fA-F0-9]{40}$/.test(address))return modal('Invalid address','Enter a valid 42-character BEP-20 wallet address.');if(!Number.isSafeInteger(amount)||amount<MIN_WITHDRAW)return modal('Minimum withdrawal','Minimum withdrawal is 40,000,000 BABYDOGE.');try{await api('/withdrawals',{method:'POST',body:JSON.stringify({address,amount})});$('withdrawAmount').value='';toast('Withdrawal request submitted');await refresh();loadWithdrawals()}catch(e){modal('Withdrawal failed',e.message)}};
 $('copyRef').onclick=()=>copy($('refLink').value);$('shareRef').onclick=()=>{const url=state?.referral_link;if(!url){modal('Referral link unavailable','The admin must set TELEGRAM_APP_SHORT_NAME in the server environment and redeploy the app.');return;}if(tg?.openTelegramLink)tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(url)+'&text='+encodeURIComponent('Join BabyDoge Reward'));else if(navigator.share)navigator.share({url,text:'Join BabyDoge Reward'});else copy(url)};
 $('copyId').onclick=()=>copy($('userCode').textContent);
