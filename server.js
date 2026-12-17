@@ -18,6 +18,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const POSTBACK_SECRET = process.env.MONETAG_POSTBACK_SECRET;
 const AD_REWARD = 400000n, REF_REWARD = 10000000n, MIN_WITHDRAW = 40000000n;
+const ADSGRAM_REWARD = 1000000n, ADSGRAM_DAILY_LIMIT = 100, ADSGRAM_MIN_MS = 15000, ADSGRAM_COOLDOWN_SECONDS = 30;
 if (!process.env.DATABASE_URL || !BOT_TOKEN || !ADMIN_PASSWORD || !SESSION_SECRET) {
   console.warn('Missing required env vars. Set DATABASE_URL, TELEGRAM_BOT_TOKEN, ADMIN_PASSWORD and SESSION_SECRET in Render.');
 }
@@ -73,6 +74,11 @@ async function dbInit() {
  );
  CREATE TABLE IF NOT EXISTS weekly_contest_users (user_id BIGINT PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE, points INTEGER NOT NULL DEFAULT 0, ads INTEGER NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
  CREATE TABLE IF NOT EXISTS weekly_ad_sessions (id TEXT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE, status TEXT NOT NULL DEFAULT 'pending', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), finished_at TIMESTAMPTZ);
+  CREATE TABLE IF NOT EXISTS adsgram_ad_sessions (
+   id TEXT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+   status TEXT NOT NULL DEFAULT 'pending', reward NUMERIC(30,0) NOT NULL DEFAULT 1000000,
+   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), finished_at TIMESTAMPTZ
+  );
  CREATE TABLE IF NOT EXISTS ad_events (
   id BIGSERIAL PRIMARY KEY, ymid TEXT UNIQUE NOT NULL, user_id BIGINT REFERENCES app_users(id),
   status TEXT NOT NULL DEFAULT 'pending', reward NUMERIC(30,0) NOT NULL,
@@ -99,6 +105,8 @@ async function dbInit() {
  await pool.query('ALTER TABLE app_users ADD COLUMN IF NOT EXISTS referral_count INTEGER NOT NULL DEFAULT 0');
  await pool.query('ALTER TABLE app_users ADD COLUMN IF NOT EXISTS referred_by BIGINT REFERENCES app_users(id)');
  await pool.query('ALTER TABLE ad_events ADD COLUMN IF NOT EXISTS client_duration_ms INTEGER');
+  await pool.query('CREATE INDEX IF NOT EXISTS adsgram_sessions_user_created_idx ON adsgram_ad_sessions(user_id,created_at DESC)');
+  await pool.query('CREATE INDEX IF NOT EXISTS adsgram_sessions_user_status_idx ON adsgram_ad_sessions(user_id,status,finished_at DESC)');
  // Additive compatibility migrations for older withdrawal tables; existing rows are preserved.
  await pool.query(`ALTER TABLE withdrawals
   ADD COLUMN IF NOT EXISTS account_id BIGINT REFERENCES app_users(id),
@@ -326,6 +334,89 @@ app.post('/api/weekly/finish/:id',requireUser,async(req,res)=>{const c=await poo
 app.get('/api/tasks',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const q=await pool.query(`SELECT t.*, (c.id IS NOT NULL) completed, (x.task_id IS NOT NULL) unlocked FROM app_tasks t LEFT JOIN task_claims c ON c.task_id=t.id AND c.user_id=$1 LEFT JOIN task_unlocks x ON x.task_id=t.id AND x.user_id=$1 WHERE t.active=TRUE ORDER BY t.id DESC`,[u.id]);res.json({tasks:q.rows})}catch(e){console.error('[TASKS DATABASE ERROR]',e.code||'',e.message||e,e.detail||'');res.status(500).json({error:'Could not load tasks'})}});
 app.post('/api/tasks/:id/unlock',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const t=await pool.query('SELECT id FROM app_tasks WHERE id=$1 AND active=TRUE',[req.params.id]);if(!t.rowCount)return res.status(404).json({error:'Task is not available'});await pool.query('INSERT INTO task_unlocks(task_id,user_id) VALUES($1,$2) ON CONFLICT(task_id,user_id) DO NOTHING',[req.params.id,u.id]);res.json({ok:true,unlocked:true})}catch(e){console.error('[TASK UNLOCK ERROR]',e.code||'',e.message||e,e.detail||'');res.status(500).json({error:'Could not unlock task'})}});
 app.post('/api/tasks/:id/claim',requireUser,async(req,res)=>{const client=await pool.connect();try{const u=await getOrCreateUser(req.tgUser,'');await client.query('BEGIN');const t=await client.query('SELECT * FROM app_tasks WHERE id=$1 AND active=TRUE FOR UPDATE',[req.params.id]);if(!t.rowCount)throw new Error('Task is not available');const task=t.rows[0];const unlocked=await client.query('SELECT 1 FROM task_unlocks WHERE task_id=$1 AND user_id=$2',[task.id,u.id]);if(!unlocked.rowCount)throw new Error('Please click JOIN first.');const claim=await client.query('INSERT INTO task_claims(task_id,user_id,account_id) VALUES($1,$2,$2) ON CONFLICT DO NOTHING RETURNING id',[task.id,u.id]);if(!claim.rowCount)throw new Error('You have already claimed this task.');await client.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1 WHERE id=$2',[task.reward,u.id]);await client.query('COMMIT');res.json({ok:true})}catch(e){try{await client.query('ROLLBACK')}catch(rollbackError){console.error('[TASK CLAIM ROLLBACK ERROR]',rollbackError.message||rollbackError)}console.error('[TASK CLAIM ERROR]',e.code||'',e.constraint||'',e.message||e,e.detail||'');res.status(e.code==='23503'?500:400).json({error:e.code==='23503'?'Task database link is being repaired. Please try again after the server redeploys.':e.message})}finally{client.release()}});
+
+// AdsGram Reward block endpoints. Separate from the existing Monetag/weekly ad systems.
+async function getAdsgramDailyCount(client,userId){
+ // Every actual Task-button attempt consumes one of the user's 100 daily attempts,
+ // including early returns and completed tasks that do not qualify for a reward.
+ const q=await client.query(`SELECT COUNT(*)::int AS count
+  FROM adsgram_ad_sessions
+  WHERE user_id=$1
+    AND created_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')`,[userId]);
+ return Number(q.rows[0]?.count||0);
+}
+async function getAdsgramCooldown(client,userId){
+ // Cooldown begins when the user returns and the attempt is finalized, regardless of reward.
+ const q=await client.query(`SELECT GREATEST(0, CEIL(30-EXTRACT(EPOCH FROM (NOW()-finished_at))))::int AS seconds
+  FROM adsgram_ad_sessions WHERE user_id=$1 AND finished_at IS NOT NULL
+  ORDER BY finished_at DESC LIMIT 1`,[userId]);
+ return Number(q.rows[0]?.seconds||0);
+}
+app.get('/api/adsgram/status',requireUser,async(req,res)=>{
+ try{
+  const u=await getOrCreateUser(req.tgUser,'');
+  const c=await pool.connect();
+  try{
+   // Reopening the Mini App means any earlier still-pending task attempt has been abandoned.
+   await c.query("UPDATE adsgram_ad_sessions SET status='not_completed',finished_at=NOW() WHERE user_id=$1 AND status='pending' AND created_at<NOW()-INTERVAL '2 seconds'",[u.id]);
+   const [todayCount,cooldownSeconds]=await Promise.all([getAdsgramDailyCount(c,u.id),getAdsgramCooldown(c,u.id)]);
+   res.json({todayCount,cooldownSeconds,dailyLimit:ADSGRAM_DAILY_LIMIT,reward:ADSGRAM_REWARD.toString(),minimumSeconds:15});
+  }finally{c.release()}
+ }catch(e){res.status(500).json({error:'Could not load AdsGram status'})}
+});
+app.post('/api/adsgram/start',requireUser,async(req,res)=>{
+ const c=await pool.connect();
+ try{
+  const u=await getOrCreateUser(req.tgUser,'');
+  await c.query('BEGIN');
+  await c.query('SELECT id FROM app_users WHERE id=$1 FOR UPDATE',[u.id]);
+  // Close abandoned attempts so a force-closed Mini App cannot block the user forever.
+  await c.query(`UPDATE adsgram_ad_sessions SET status='not_completed',finished_at=NOW()
+   WHERE user_id=$1 AND status='pending' AND created_at<=NOW()-INTERVAL '10 minutes'`,[u.id]);
+  const todayCount=await getAdsgramDailyCount(c,u.id);
+  if(todayCount>=ADSGRAM_DAILY_LIMIT){await c.query('COMMIT');return res.status(429).json({error:'Daily AdsGram attempt limit reached',status:'daily_limit'})}
+  const cooldownSeconds=await getAdsgramCooldown(c,u.id);
+  if(cooldownSeconds>0){await c.query('COMMIT');return res.status(429).json({error:'Please wait '+cooldownSeconds+' seconds before the next AdsGram attempt',status:'cooldown',cooldownSeconds})}
+  const pending=await c.query("SELECT 1 FROM adsgram_ad_sessions WHERE user_id=$1 AND status='pending' AND created_at>NOW()-INTERVAL '10 minutes' LIMIT 1",[u.id]);
+  if(pending.rowCount){await c.query('COMMIT');return res.status(409).json({error:'An AdsGram task attempt is already active. Return to the app first.'})}
+  const sessionId=crypto.randomUUID();
+  await c.query('INSERT INTO adsgram_ad_sessions(id,user_id,reward) VALUES($1,$2,$3)',[sessionId,u.id,ADSGRAM_REWARD.toString()]);
+  await c.query('COMMIT');res.json({sessionId,todayCount:todayCount+1,dailyLimit:ADSGRAM_DAILY_LIMIT});
+ }catch(e){try{await c.query('ROLLBACK')}catch(_){}res.status(500).json({error:'Could not start AdsGram attempt'})}
+ finally{c.release()}
+});
+app.post('/api/adsgram/finish/:id',requireUser,async(req,res)=>{
+ const c=await pool.connect();
+ try{
+  const u=await getOrCreateUser(req.tgUser,'');
+  await c.query('BEGIN');
+  await c.query('SELECT id FROM app_users WHERE id=$1 FOR UPDATE',[u.id]);
+  const q=await c.query(`SELECT *,EXTRACT(EPOCH FROM (NOW()-created_at))*1000 AS elapsed_ms
+   FROM adsgram_ad_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE`,[req.params.id,u.id]);
+  if(!q.rowCount)throw new Error('AdsGram attempt not found');
+  const a=q.rows[0];
+  if(a.status==='credited'){await c.query('COMMIT');return res.json({status:'credited'})}
+  if(a.status!=='pending'){await c.query('COMMIT');return res.json({status:a.status})}
+  const elapsed=Number(a.elapsed_ms||0);
+  // A Task ad only produces the `reward` event after AdsGram confirms task completion.
+  // The 15-second minimum is an additional publisher rule checked using PostgreSQL time.
+  if(req.body.completed!==true){
+   await c.query("UPDATE adsgram_ad_sessions SET status='not_completed',finished_at=NOW() WHERE id=$1",[a.id]);
+   await c.query('COMMIT');
+   return res.json({status:'not_completed',attemptCounted:true});
+  }
+  if(elapsed<ADSGRAM_MIN_MS){
+   await c.query("UPDATE adsgram_ad_sessions SET status='too_short',finished_at=NOW() WHERE id=$1",[a.id]);
+   await c.query('COMMIT');
+   return res.json({status:'too_short',attemptCounted:true,elapsedMs:Math.floor(elapsed)});
+  }
+  await c.query("UPDATE adsgram_ad_sessions SET status='credited',finished_at=NOW() WHERE id=$1",[a.id]);
+  await c.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1,valid_ads=valid_ads+1 WHERE id=$2',[a.reward,u.id]);
+  await c.query('COMMIT');res.json({status:'credited',reward:a.reward,attemptCounted:true});
+ }catch(e){try{await c.query('ROLLBACK')}catch(_){}res.status(400).json({error:e.message||'Could not finish AdsGram attempt'})}
+ finally{c.release()}
+});
+
 app.post('/api/ads/start',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const ymid=crypto.randomUUID().replace(/-/g,'');await pool.query('INSERT INTO ad_events(ymid,user_id,reward) VALUES($1,$2,$3)',[ymid,u.id,AD_REWARD.toString()]);res.json({ymid})}catch(e){res.status(500).json({error:'Could not start ad session'})}});
 async function creditAdEvent(client, ev) {
  await client.query("UPDATE ad_events SET status='credited',confirmed_at=NOW() WHERE id=$1",[ev.id]);
