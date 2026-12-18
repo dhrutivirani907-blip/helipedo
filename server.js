@@ -357,8 +357,7 @@ app.get('/api/adsgram/status',requireUser,async(req,res)=>{
   const u=await getOrCreateUser(req.tgUser,'');
   const c=await pool.connect();
   try{
-   // Reopening the Mini App means any earlier still-pending task attempt has been abandoned.
-   await c.query("UPDATE adsgram_ad_sessions SET status='not_completed',finished_at=NOW() WHERE user_id=$1 AND status='pending' AND created_at<NOW()-INTERVAL '2 seconds'",[u.id]);
+   // This endpoint is polled while a task is active. Do not finalize pending attempts here.
    const [todayCount,cooldownSeconds]=await Promise.all([getAdsgramDailyCount(c,u.id),getAdsgramCooldown(c,u.id)]);
    res.json({todayCount,cooldownSeconds,dailyLimit:ADSGRAM_DAILY_LIMIT,reward:ADSGRAM_REWARD.toString(),minimumSeconds:15});
   }finally{c.release()}
