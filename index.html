@@ -31,25 +31,42 @@ button,input,textarea,select{font:inherit}button{cursor:pointer;border:0}.app{ma
 <section id="home" class="page active">
 <div class="hero"><div class="balance-label">TOTAL BABYDOGE BALANCE</div><div class="balance-row"><img class="coin" id="heroLogo" alt=""><div><div class="amount" id="balance">0</div><div class="unit">BABYDOGE</div></div></div><button class="primary" id="watchBtn"> WATCH ADS - GET 400,000 BABYDOGE</button><div class="subtle" id="adHint">Open the ad link and keep it open for at least 15 seconds, then return here. Returning earlier gives no reward.</div></div>
 <div class="stats"><div class="stat"><small>TOTAL EARNED</small><strong id="earned">0</strong></div><div class="stat"><small>VALID ADS</small><strong id="adsCount">0</strong></div></div>
-<div class="adsgram-card">
- <div class="row"><div><b>AdsGram Rewards</b><div class="tiny">Watch rewarded ads and earn BABYDOGE</div></div><span class="pill">ADSGRAM</span></div>
+<div class="adsgram-card adsgram-entry-card">
+ <div class="row"><div><b>AdsGram Extra Rewards</b><div class="tiny">Go to the AdsGram page and watch extra AdsGram ads to earn higher rewards.</div></div><span class="pill">EXTRA ADS</span></div>
+ <button class="primary" id="openAdsgramPage" style="margin-top:14px">OPEN ADSGRAM PAGE</button>
+</div>
+<div class="adsgram-card video-card" id="videoAdsCard">
+ <div class="row"><div><b>AdsGram Video Ads</b><div class="tiny">Watch video ads and earn BABYDOGE rewards.</div></div><span class="pill">VIDEO ADS</span></div>
  <div class="adsgram-meta">
-  <div><strong>1,000,000</strong><small>PER AD</small></div>
-  <div><strong id="adsgramDaily">0 / 100</strong><small>TODAY</small></div>
-  <div><strong id="adsgramCooldown">READY</strong><small>STATUS</small></div>
+  <div><strong>5,000,000</strong><small>PER AD</small></div>
+  <div><strong id="videoDaily">0 / 30</strong><small>TODAY</small></div>
+  <div><strong id="videoCooldown">READY</strong><small>STATUS</small></div>
  </div>
- <div id="adsgramTaskWrap">
-  <adsgram-task id="adsgramTask" class="adsgram-task locked" data-block-id="task-66245" data-debug="false" data-debug-console="false">
-   <span slot="reward">Reward: 1,000,000 BABYDOGE</span>
-   <div slot="button">OPEN TASK</div>
-   <div slot="claim">CLAIM REWARD</div>
-   <div slot="done">COMPLETED</div>
-  </adsgram-task>
- </div>
- <div class="adsgram-unavailable" id="adsgramUnavailable"><span class="adsgram-spinner"></span><span>ADS NOT AVAILABLE</span></div>
- <div class="adsgram-note" id="adsgramHint">Complete the AdsGram task. Attempts under 15 seconds receive no reward but still count toward the daily limit. A 30-second cooldown applies after every attempt.</div>
+ <button class="primary" id="videoWatchBtn">WATCH VIDEO AD</button>
+ <div class="adsgram-note" id="videoHint">Watch for at least 10 seconds. Closing earlier gives no reward. A 30-second cooldown applies after each attempt.</div>
 </div>
 <div class="section-title">Your activity</div><div class="card"><div class="row"><div><b>Daily rewards</b><div class="tiny">Your confirmed ad rewards appear here.</div></div><span class="pill">LIVE ACCOUNT</span></div></div>
+</section>
+<section id="adsgramPage" class="page">
+ <div class="row" style="margin:8px 0 14px"><div><div class="section-title" style="margin:0">AdsGram Extra Rewards</div><div class="tiny">Complete AdsGram tasks and earn BABYDOGE.</div></div><button class="action" id="adsgramBackHome">BACK TO HOME</button></div>
+ <div class="adsgram-card">
+  <div class="row"><div><b>AdsGram Task Ads</b><div class="tiny">Complete the task and return to the app to receive your reward.</div></div><span class="pill">TASK ADS</span></div>
+  <div class="adsgram-meta">
+   <div><strong>5,000,000</strong><small>PER TASK</small></div>
+   <div><strong id="adsgramDaily">0 / 50</strong><small>TODAY</small></div>
+   <div><strong id="adsgramCooldown">READY</strong><small>STATUS</small></div>
+  </div>
+  <div id="adsgramTaskWrap">
+   <adsgram-task id="adsgramTask" class="adsgram-task locked" data-block-id="task-66245" data-debug="false" data-debug-console="false">
+    <span slot="reward">Reward: 5,000,000 BABYDOGE</span>
+    <div slot="button">OPEN TASK</div>
+    <div slot="claim">CLAIM REWARD</div>
+    <div slot="done">COMPLETED</div>
+   </adsgram-task>
+  </div>
+  <div class="adsgram-unavailable" id="adsgramUnavailable"><span class="adsgram-spinner"></span><span>ADS NOT AVAILABLE</span></div>
+  <div class="adsgram-note" id="adsgramHint">Complete the AdsGram task. A 30-second cooldown applies after every attempt.</div>
+ </div>
 </section>
 <section id="tasks" class="page"><div class="section-title">Tasks & rewards</div><div class="tiny" style="margin:0 2px 15px">Complete available tasks to earn BABYDOGE. Telegram membership tasks are checked by the bot.</div><div id="taskList"><div class="empty">Loading tasks...</div></div></section>
 <section id="refer" class="page"><div class="section-title">Invite friends</div><div class="card"><div class="row"><div><div class="tiny">YOUR REFERRAL REWARD</div><div style="font-size:25px;font-weight:950;margin-top:6px">10,000,000</div><div class="tiny">BABYDOGE per valid new user</div></div><img class="logo-lg" id="referLogo" alt=""></div><div class="stats"><div class="stat"><small>TOTAL REFERRALS</small><strong id="refCount">0</strong></div><div class="stat"><small>PER REFERRAL</small><strong>10M</strong></div></div><label class="label">YOUR INVITE LINK</label><div class="copyrow"><input class="field" id="refLink" readonly value="Loading..."><button class="action" id="copyRef">COPY</button></div><button class="primary" style="margin-top:13px" id="shareRef">SHARE INVITE LINK</button><p class="tiny" id="refHelp">Only a newly registered Telegram account can count once. Self-referrals and duplicate accounts are not rewarded.</p></div></section>
@@ -89,9 +106,11 @@ function modal(title,msg){$('modalTitle').textContent=title;$('modalText').textC
 $('modalOk').onclick=()=>$('modalOverlay').classList.remove('show');
 async function api(path,opts={}){let res;try{res=await fetch(API+path,{...opts,cache:'no-store',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':rawInitData,'X-Telegram-Start-Param':referralStartParam,...(opts.headers||{})},credentials:'omit'})}catch(e){throw new Error('Could not reach the app server. Check your connection and Render service.')}const type=res.headers.get('content-type')||'';let data={};if(type.includes('application/json')){try{data=await res.json()}catch{throw new Error('The app server returned invalid JSON (HTTP '+res.status+').')}}else{const body=(await res.text()).slice(0,180).replace(/\s+/g,' ');if(!res.ok)throw new Error('Server error HTTP '+res.status+'. '+(body||'No response details.'));throw new Error('Expected JSON but received '+(type||'an unknown response')+' (HTTP '+res.status+').')}if(!res.ok)throw new Error(data.error||('Request failed (HTTP '+res.status+').'));return data}
 function fmt(n){return Number(n||0).toLocaleString('en-US',{maximumFractionDigits:0})}
-function go(page){currentPage=page;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===page));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page || (page==='weeklyLeaderboard' && b.dataset.page==='weekly')));$('bottomNav').style.display=page==='profile'?'none':'grid';if(page==='wallet')loadWithdrawals();if(page==='tasks')loadTasks();if(page==='weekly')loadWeekly()}
+function go(page){currentPage=page;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===page));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page || (page==='weeklyLeaderboard' && b.dataset.page==='weekly')));$('bottomNav').style.display=page==='profile'?'none':'grid';if(page==='wallet')loadWithdrawals();if(page==='tasks')loadTasks();if(page==='weekly')loadWeekly();if(page==='adsgramPage'){loadAdsgramStatus();if(adsgramTask&&!adsgramTaskReady&&!adsgramBusy)rebuildAdsgramTask()}}
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.page));
 $('profileOpen').onclick=()=>go('profile');
+$('openAdsgramPage').onclick=()=>go('adsgramPage');
+$('adsgramBackHome').onclick=()=>go('home');
 $('leaderboardBtn').onclick=()=>{go('weeklyLeaderboard');loadLeaderboard()};$('backContest').onclick=()=>go('weekly');
 function render(){if(!state)return;const u=state.user;if($('refHelp')&&state.referral_setup_required)$('refHelp').textContent='Referral links are disabled: set TELEGRAM_APP_SHORT_NAME in Render to the exact BotFather Mini App short name.';$('balance').textContent=fmt(u.balance);$('walletBalance').textContent=fmt(u.balance);$('earned').textContent=fmt(u.total_earned);$('adsCount').textContent=fmt(u.valid_ads);$('refCount').textContent=fmt(u.referral_count);$('userCode').textContent=u.user_code;$('profileName').textContent=u.first_name||'Telegram User';$('refLink').value=state.referral_link||'Referral link is not configured yet';$('profileMenu').innerHTML=['home','tasks','refer','wallet'].map(p=>`<button class="action" style="width:100%;margin:4px 0;text-align:left" data-go="${p}">${p[0].toUpperCase()+p.slice(1)} -</button>`).join('')+`<a class="action" style="display:block;margin-top:9px;text-decoration:none;text-align:center" href="https://t.me/${(state.support||'BonkersHub').replace('@','')}" target="_blank">Support - ${state.support||'@BonkersHub'}</a>`;$('profileMenu').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go))}
 async function refresh(){
@@ -192,13 +211,13 @@ try{await req('/session');dashboard()}catch{login()}
 }
 
 // AdsGram Task integration. Kept separate from the existing Monetag and weekly systems.
-const ADSGRAM_REWARD=1000000;
+const ADSGRAM_REWARD=5000000;
 const ADSGRAM_BLOCK_ID='task-66245'; // Replace only if AdsGram issues a new block ID.
 const ADSGRAM_SESSION_KEY='babydoge_adsgram_pending_session';
 let adsgramBusy=false, adsgramSessionId=null, adsgramStartPromise=null;
 let adsgramTaskCompleted=false, adsgramLeaving=false, adsgramFinalizing=false;
 let adsgramTask=null, adsgramPreviousCooldown=0, adsgramRetryUntil=0;
-let adsgramRecoveryChecked=false, adsgramPollBusy=false;
+let adsgramRecoveryChecked=false, adsgramPollBusy=false, adsgramReturnTimer=null;
 let adsgramTaskReady=false, adsgramTaskReadyPoll=null, adsgramLastStatus=null;
 
 function adsgramCanOpenTask(){
@@ -206,7 +225,7 @@ function adsgramCanOpenTask(){
  const today=Number(adsgramLastStatus.todayCount||0);
  const serverCooldown=Math.max(0,Number(adsgramLastStatus.cooldownSeconds||0));
  const localCooldown=Math.max(0,Math.ceil((adsgramRetryUntil-Date.now())/1000));
- return today<100 && Math.max(serverCooldown,localCooldown)===0;
+ return today<50 && Math.max(serverCooldown,localCooldown)===0;
 }
 function adsgramSetLocked(locked){
  const el=adsgramTask||$('adsgramTask');
@@ -250,10 +269,10 @@ function renderAdsgramStatus(d){
  const serverCooldown=Math.max(0,Number(d.cooldownSeconds||0));
  const localCooldown=Math.max(0,Math.ceil((adsgramRetryUntil-Date.now())/1000));
  const seconds=Math.max(serverCooldown,localCooldown);
- $('adsgramDaily').textContent=fmt(today)+' / 100';
- $('adsgramCooldown').textContent=today>=100?'LIMIT':(adsgramBusy?'ACTIVE':(seconds>0?seconds+'s':'READY'));
- if(today>=100){
-  $('adsgramHint').textContent='You have reached the daily limit of 100 AdsGram attempts. Try again tomorrow.';
+ $('adsgramDaily').textContent=fmt(today)+' / 50';
+ $('adsgramCooldown').textContent=today>=50?'LIMIT':(adsgramBusy?'ACTIVE':(seconds>0?seconds+'s':'READY'));
+ if(today>=50){
+  $('adsgramHint').textContent='You have reached the daily limit of 50 AdsGram tasks. Try again tomorrow.';
   adsgramSetLocked(true);
  }else if(adsgramBusy){
   $('adsgramHint').textContent='Your AdsGram task is active. Return to the app after completing it.';
@@ -274,7 +293,7 @@ function buildAdsgramTask(){
  el.setAttribute('data-block-id',ADSGRAM_BLOCK_ID);
  el.setAttribute('data-debug','false');
  el.setAttribute('data-debug-console','false');
- el.innerHTML='<span slot="reward">Reward: 1,000,000 BABYDOGE</span><div slot="button">OPEN TASK</div><div slot="claim">CLAIM REWARD</div><div slot="done">COMPLETED</div>';
+ el.innerHTML='<span slot="reward">Reward: 5,000,000 BABYDOGE</span><div slot="button">OPEN TASK</div><div slot="claim">CLAIM REWARD</div><div slot="done">COMPLETED</div>';
  return el;
 }
 function bindAdsgramTask(el){
@@ -290,6 +309,7 @@ function bindAdsgramTask(el){
  },true);
  el.addEventListener('reward',async()=>{
   adsgramTaskCompleted=true;
+  if(adsgramReturnTimer){clearTimeout(adsgramReturnTimer);adsgramReturnTimer=null;}
   try{
    if(!adsgramSessionId){
     if(adsgramStartPromise)await adsgramStartPromise;
@@ -368,7 +388,7 @@ async function startAdsgramAttempt(){
  adsgramStartPromise=(async()=>{
   const status=await api('/adsgram/status');
   const seconds=Math.max(0,Number(status.cooldownSeconds||0));
-  if(Number(status.todayCount)>=100)throw new Error('Daily AdsGram limit reached.');
+  if(Number(status.todayCount)>=50)throw new Error('Daily AdsGram limit reached.');
   if(seconds>0)throw new Error('Please wait '+seconds+' seconds before the next attempt.');
   const result=await api('/adsgram/start',{method:'POST',body:'{}'});
   adsgramSessionId=result.sessionId;
@@ -398,10 +418,10 @@ async function finishAdsgramAttempt(completed){
   await refresh();
   const status=await api('/adsgram/status');
   renderAdsgramStatus(status);
-  if(result.status==='credited')modal('AdsGram Reward Added','+1,000,000 BABYDOGE has been added to your account.');
+  if(result.status==='credited')modal('AdsGram Reward Added','+5,000,000 BABYDOGE has been added to your account.');
   else if(result.status==='too_short')modal('No Reward','You returned before 15 seconds. This attempt has still been counted toward your daily limit.');
   else if(result.status==='not_completed')modal('No Reward','The task was not completed. This attempt has still been counted toward your daily limit.');
-  else if(result.status==='daily_limit')modal('Daily Limit Reached','You have reached the daily limit of 100 AdsGram attempts.');
+  else if(result.status==='daily_limit')modal('Daily Limit Reached','You have reached the daily limit of 50 AdsGram tasks.');
   else modal('No Reward','This AdsGram attempt was not eligible for a reward.');
  }catch(e){
   $('adsgramHint').textContent=e.message||'Could not confirm AdsGram attempt. Please keep the app open and retry.';
@@ -411,11 +431,12 @@ async function finishAdsgramAttempt(completed){
 }
 function adsgramReturned(){
  if(!adsgramBusy||!adsgramSessionId||adsgramTaskCompleted||adsgramFinalizing)return;
- setTimeout(()=>{
+ if(adsgramReturnTimer)clearTimeout(adsgramReturnTimer);
+ adsgramReturnTimer=setTimeout(()=>{
   if(adsgramBusy&&adsgramSessionId&&!adsgramTaskCompleted&&!adsgramFinalizing){
    finishAdsgramAttempt(false).catch(()=>{});
   }
- },1500);
+ },8000);
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState==='hidden'){if(adsgramBusy)adsgramLeaving=true}
@@ -447,6 +468,75 @@ window.addEventListener('pageshow',()=>{if(adsgramLeaving)adsgramReturned()});
   adsgramSetLocked(true);
  }
 })();
+
+
+// AdsGram Interstitial video ads. The server clock starts only after AdsGram fires onStart.
+const ADSGRAM_VIDEO_BLOCK_ID='int-66287';
+const ADSGRAM_VIDEO_REWARD=5000000;
+const ADSGRAM_VIDEO_LIMIT=30;
+const ADSGRAM_VIDEO_COOLDOWN=30;
+let videoBusy=false, videoFinalizing=false, videoSessionId=null, videoStartedPromise=null;
+let videoCooldownUntil=0, videoLastStatus=null, videoPollBusy=false;
+function renderVideoStatus(d){
+ videoLastStatus=d;
+ const count=Number(d.todayCount||0);
+ const cooldown=Math.max(Number(d.cooldownSeconds||0),Math.ceil((videoCooldownUntil-Date.now())/1000));
+ $('videoDaily').textContent=fmt(count)+' / '+ADSGRAM_VIDEO_LIMIT;
+ $('videoCooldown').textContent=count>=ADSGRAM_VIDEO_LIMIT?'LIMIT':videoBusy?'ACTIVE':cooldown>0?cooldown+'s':'READY';
+ $('videoWatchBtn').disabled=videoBusy||videoFinalizing||count>=ADSGRAM_VIDEO_LIMIT||cooldown>0;
+ if(count>=ADSGRAM_VIDEO_LIMIT)$('videoHint').textContent='You have reached the daily limit of 30 video ads. Please try again tomorrow.';
+ else if(videoBusy)$('videoHint').textContent='Your video ad is playing. Please wait until it closes or finishes.';
+ else if(cooldown>0)$('videoHint').textContent='Please wait '+cooldown+' seconds before watching another video ad.';
+ else $('videoHint').textContent='Watch for at least 10 seconds. Closing earlier gives no reward. A 30-second cooldown applies after each attempt.';
+}
+async function loadVideoStatus(){try{const d=await api('/adsgram/video/status');renderVideoStatus(d);return d}catch(e){$('videoHint').textContent=e.message||'Could not load video ad status.';return null}}
+async function finishVideoAttempt(completed){
+ if(videoFinalizing||!videoSessionId)return;
+ videoFinalizing=true;
+ try{
+  if(videoStartedPromise)await videoStartedPromise;
+  const id=videoSessionId;
+  const result=await api('/adsgram/video/finish/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({completed:completed===true})});
+  videoSessionId=null;videoBusy=false;videoCooldownUntil=Date.now()+30000;
+  await refresh();
+  const status=await api('/adsgram/video/status');renderVideoStatus(status);
+  if(result.status==='credited')modal('Video Ad Reward Added','+5,000,000 BABYDOGE has been added to your total balance.');
+  else if(result.status==='too_short')modal('No Reward','Please watch the video ad for at least 10 seconds. This attempt has been counted toward your daily limit.');
+  else modal('No Reward','The video ad was not completed. No BABYDOGE was added. This attempt has been counted toward your daily limit.');
+ }catch(e){$('videoHint').textContent=e.message||'Could not confirm the video ad.';await loadVideoStatus()}
+ finally{videoFinalizing=false;videoStartedPromise=null}
+}
+$('videoWatchBtn').onclick=async()=>{
+ if(videoBusy||videoFinalizing)return;
+ if(!window.Adsgram?.init){modal('AdsGram Not Ready','AdsGram video ads are not available right now. Please try again later.');return}
+ videoBusy=true;$('videoWatchBtn').disabled=true;$('videoHint').textContent='Preparing your video ad...';
+ try{
+  const st=await api('/adsgram/video/status');
+  if(Number(st.todayCount)>=ADSGRAM_VIDEO_LIMIT)throw new Error('Daily video ad limit reached.');
+  if(Number(st.cooldownSeconds)>0)throw new Error('Please wait '+st.cooldownSeconds+' seconds before the next video ad.');
+  const started=await api('/adsgram/video/start',{method:'POST',body:'{}'});
+  videoSessionId=started.sessionId;
+  const controller=window.Adsgram.init({blockId:ADSGRAM_VIDEO_BLOCK_ID,debug:false,debugConsole:false});
+  let startOnce=false;
+  const onStart=()=>{if(startOnce)return;startOnce=true;videoStartedPromise=api('/adsgram/video/started/'+encodeURIComponent(videoSessionId),{method:'POST',body:'{}'});};
+  controller.addEventListener?.('onStart',onStart);
+  const onSkip=()=>{};
+  const onComplete=()=>{};
+  controller.addEventListener?.('onSkip',onSkip);
+  controller.addEventListener?.('onComplete',onComplete);
+  try{
+   const result=await controller.show();
+   if(result?.done===true){if(!startOnce)onStart();await finishVideoAttempt(true)}
+   else await finishVideoAttempt(false);
+  }catch(_){await finishVideoAttempt(false)}
+  finally{
+   controller.removeEventListener?.('onStart',onStart);
+   controller.removeEventListener?.('onSkip',onSkip);
+   controller.removeEventListener?.('onComplete',onComplete);
+  }
+ }catch(e){videoBusy=false;videoSessionId=null;$('videoHint').textContent=e.message||'Could not start the video ad.';await loadVideoStatus()}
+};
+(async()=>{await loadVideoStatus();setInterval(async()=>{if(videoPollBusy||videoBusy||videoFinalizing)return;videoPollBusy=true;try{const d=await api('/adsgram/video/status');renderVideoStatus(d)}catch(_){}finally{videoPollBusy=false}},1000)})();
 
 boot();
 </script>
