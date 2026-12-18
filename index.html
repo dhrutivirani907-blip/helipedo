@@ -78,7 +78,8 @@ const $=id=>document.getElementById(id);
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2800)}
 function modal(title,msg){$('modalTitle').textContent=title;$('modalText').textContent=msg;$('modalOverlay').classList.add('show')}
 $('modalOk').onclick=()=>$('modalOverlay').classList.remove('show');
-async function api(path,opts={}){let res;try{res=await fetch(API+path,{...opts,cache:'no-store',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':rawInitData,'X-Telegram-Start-Param':referralStartParam,...(opts.headers||{})},credentials:'omit'})}catch(e){throw new Error('Could not reach the app server. Check your connection and Render service.')}const type=res.headers.get('content-type')||'';let data={};if(type.includes('application/json')){try{data=await res.json()}catch{throw new Error('The app server returned invalid JSON (HTTP '+res.status+').')}}else{const body=(await res.text()).slice(0,180).replace(/\s+/g,' ');if(!res.ok)throw new Error('Server error HTTP '+res.status+'. '+(body||'No response details.'));throw new Error('Expected JSON but received '+(type||'an unknown response')+' (HTTP '+res.status+').')}if(!res.ok)throw new Error(data.error||('Request failed (HTTP '+res.status+').'));return data}
+async function api(path,opts={}){let res;try{res=await fetch(API+path,{...opts,cache:'no-store',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':rawInitData,'X-Telegram-Start-Param':referralStartParam,...(opts.headers||{})},credentials:'omit'})}catch(e){throw new Error('Could not reach the app server. Check your connection and Render service.')}const type=res.headers.get('content-type')||'';let data={};if(type.includes('application/json')){try{data=await res.json()}catch{throw new Error('The app server returned invalid JSON (HTTP '+res.status+').')}}else{const body=(await res.text()).slice(0,180).replace(/\s+/g,' ');if(!res.ok)throw new Error('Server error HTTP '+res.status+'. '+(body||'No response details.'));throw new Error('Expected JSON but received '+(type||'an unknown response')+' (HTTP '+res.status+').')}if(!res.ok){const err=new Error(data.error||data.message||('Request failed (HTTP '+res.status+').'));err.status=res.status;throw err}return data}
+async function apiWithRetry(path,opts={},attempts=4){for(let i=0;i<attempts;i++){try{return await api(path,opts)}catch(e){const retryable=[429,500,502,503,504].includes(Number(e.status));if(!retryable||i===attempts-1)throw e;await new Promise(resolve=>setTimeout(resolve,700*(i+1)*(i+1)))}}}
 function fmt(n){return Number(n||0).toLocaleString('en-US',{maximumFractionDigits:0})}
 function go(page){currentPage=page;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===page));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page || (page==='weeklyLeaderboard' && b.dataset.page==='weekly')));$('bottomNav').style.display=page==='profile'?'none':'grid';if(page==='wallet')loadWithdrawals();if(page==='tasks')loadTasks();if(page==='weekly')loadWeekly()}
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.page));
@@ -188,7 +189,7 @@ const ADSGRAM_VIDEO_REWARD=5000000;
 const ADSGRAM_VIDEO_LIMIT=50;
 const ADSGRAM_VIDEO_COOLDOWN=30;
 let videoBusy=false, videoFinalizing=false, videoSessionId=null, videoStartedPromise=null;
-let videoCooldownUntil=0, videoLastStatus=null, videoPollBusy=false;
+let videoCooldownUntil=0, videoLastStatus=null, videoPollBusy=false, videoFinishPending=false, videoPendingCompleted=false;
 function renderVideoStatus(d){
  videoLastStatus=d;
  const count=Number(d.todayCount||0);
@@ -204,19 +205,23 @@ function renderVideoStatus(d){
 async function loadVideoStatus(){try{const d=await api('/adsgram/video/status');renderVideoStatus(d);return d}catch(e){$('videoHint').textContent=e.message||'Could not load video ad status.';return null}}
 async function finishVideoAttempt(completed){
  if(videoFinalizing||!videoSessionId)return;
- videoFinalizing=true;
+ videoFinalizing=true;videoFinishPending=false;
  try{
-  if(videoStartedPromise)await videoStartedPromise;
+  if(videoStartedPromise)try{await videoStartedPromise}catch(_){}
   const id=videoSessionId;
-  const result=await api('/adsgram/video/finish/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({completed:completed===true})});
-  videoSessionId=null;videoBusy=false;videoCooldownUntil=Date.now()+30000;
-  await refresh();
-  const status=await api('/adsgram/video/status');renderVideoStatus(status);
+  const result=await apiWithRetry('/adsgram/video/finish/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({completed:completed===true})},5);
+  videoSessionId=null;videoBusy=false;videoFinishPending=false;videoCooldownUntil=Date.now()+30000;
   if(result.status==='credited')modal('Video Ad Reward Added','+5,000,000 BABYDOGE has been added to your total balance.');
   else if(result.status==='too_short')modal('No Reward','Please watch the video ad for at least 10 seconds. This attempt has been counted toward your daily limit.');
   else modal('No Reward','The video ad was not completed. No BABYDOGE was added. This attempt has been counted toward your daily limit.');
- }catch(e){$('videoHint').textContent=e.message||'Could not confirm the video ad.';await loadVideoStatus()}
- finally{videoFinalizing=false;videoStartedPromise=null}
+  // Reward confirmation is final; refresh failures must not hide the success popup.
+  try{await refresh()}catch(_){}
+  try{const status=await api('/adsgram/video/status');renderVideoStatus(status)}catch(_){}
+ }catch(e){
+  $('videoHint').textContent='Reward confirmation is delayed by the server. Keeping this attempt ready and retrying automatically. '+(e.message||'');
+  videoFinishPending=true;videoPendingCompleted=completed===true;videoBusy=false;
+  await loadVideoStatus();
+ }finally{videoFinalizing=false;videoStartedPromise=null}
 }
 $('videoWatchBtn').onclick=async()=>{
  if(videoBusy||videoFinalizing)return;
@@ -230,17 +235,18 @@ $('videoWatchBtn').onclick=async()=>{
   videoSessionId=started.sessionId;
   const controller=window.Adsgram.init({blockId:ADSGRAM_VIDEO_BLOCK_ID,debug:false,debugConsole:false});
   let startOnce=false;
-  const onStart=()=>{if(startOnce)return;startOnce=true;videoStartedPromise=api('/adsgram/video/started/'+encodeURIComponent(videoSessionId),{method:'POST',body:'{}'});};
+  const onStart=()=>{if(startOnce)return;startOnce=true;videoStartedPromise=apiWithRetry('/adsgram/video/started/'+encodeURIComponent(videoSessionId),{method:'POST',body:'{}'},5)};
   controller.addEventListener?.('onStart',onStart);
-  const onSkip=()=>{};
+  let skipped=false;const onSkip=()=>{skipped=true};
   const onComplete=()=>{};
   controller.addEventListener?.('onSkip',onSkip);
   controller.addEventListener?.('onComplete',onComplete);
   try{
-   const result=await controller.show();
-   if(result?.done===true){if(!startOnce)onStart();await finishVideoAttempt(true)}
-   else await finishVideoAttempt(false);
-  }catch(_){await finishVideoAttempt(false)}
+   // Interstitial show() resolves when the ad is completed or closed.
+   // The server's 10-second clock decides whether this attempt earns a reward.
+   await controller.show();
+   await finishVideoAttempt(true);
+  }catch(_){await finishVideoAttempt(skipped)}
   finally{
    controller.removeEventListener?.('onStart',onStart);
    controller.removeEventListener?.('onSkip',onSkip);
@@ -248,7 +254,7 @@ $('videoWatchBtn').onclick=async()=>{
   }
  }catch(e){videoBusy=false;videoSessionId=null;$('videoHint').textContent=e.message||'Could not start the video ad.';await loadVideoStatus()}
 };
-(async()=>{await loadVideoStatus();setInterval(async()=>{if(videoPollBusy||videoBusy||videoFinalizing)return;videoPollBusy=true;try{const d=await api('/adsgram/video/status');renderVideoStatus(d)}catch(_){}finally{videoPollBusy=false}},1000)})();
+(async()=>{await loadVideoStatus();setInterval(async()=>{if(document.hidden||videoPollBusy||videoFinalizing||(videoBusy&&!videoFinishPending))return;if(videoFinishPending&&videoSessionId){await finishVideoAttempt(videoPendingCompleted);return}videoPollBusy=true;try{const d=await api('/adsgram/video/status');renderVideoStatus(d)}catch(_){}finally{videoPollBusy=false}},15000)})();
 
 boot();
 </script>
