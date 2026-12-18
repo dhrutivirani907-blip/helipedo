@@ -18,7 +18,8 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const POSTBACK_SECRET = process.env.MONETAG_POSTBACK_SECRET;
 const AD_REWARD = 400000n, REF_REWARD = 10000000n, MIN_WITHDRAW = 40000000n;
-const ADSGRAM_REWARD = 1000000n, ADSGRAM_DAILY_LIMIT = 100, ADSGRAM_MIN_MS = 15000, ADSGRAM_COOLDOWN_SECONDS = 30;
+const ADSGRAM_REWARD = 5000000n, ADSGRAM_DAILY_LIMIT = 50, ADSGRAM_MIN_MS = 15000, ADSGRAM_COOLDOWN_SECONDS = 30;
+const ADSGRAM_VIDEO_REWARD = 5000000n, ADSGRAM_VIDEO_DAILY_LIMIT = 30, ADSGRAM_VIDEO_MIN_MS = 10000, ADSGRAM_VIDEO_COOLDOWN_SECONDS = 30;
 if (!process.env.DATABASE_URL || !BOT_TOKEN || !ADMIN_PASSWORD || !SESSION_SECRET) {
   console.warn('Missing required env vars. Set DATABASE_URL, TELEGRAM_BOT_TOKEN, ADMIN_PASSWORD and SESSION_SECRET in Render.');
 }
@@ -79,6 +80,11 @@ async function dbInit() {
    status TEXT NOT NULL DEFAULT 'pending', reward NUMERIC(30,0) NOT NULL DEFAULT 1000000,
    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), finished_at TIMESTAMPTZ
   );
+ CREATE TABLE IF NOT EXISTS adsgram_video_sessions (
+  id TEXT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending', reward NUMERIC(30,0) NOT NULL DEFAULT 5000000,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ
+ );
  CREATE TABLE IF NOT EXISTS ad_events (
   id BIGSERIAL PRIMARY KEY, ymid TEXT UNIQUE NOT NULL, user_id BIGINT REFERENCES app_users(id),
   status TEXT NOT NULL DEFAULT 'pending', reward NUMERIC(30,0) NOT NULL,
@@ -107,6 +113,8 @@ async function dbInit() {
  await pool.query('ALTER TABLE ad_events ADD COLUMN IF NOT EXISTS client_duration_ms INTEGER');
   await pool.query('CREATE INDEX IF NOT EXISTS adsgram_sessions_user_created_idx ON adsgram_ad_sessions(user_id,created_at DESC)');
   await pool.query('CREATE INDEX IF NOT EXISTS adsgram_sessions_user_status_idx ON adsgram_ad_sessions(user_id,status,finished_at DESC)');
+  await pool.query('CREATE INDEX IF NOT EXISTS adsgram_video_user_created_idx ON adsgram_video_sessions(user_id,created_at DESC)');
+  await pool.query('CREATE INDEX IF NOT EXISTS adsgram_video_user_status_idx ON adsgram_video_sessions(user_id,status,finished_at DESC)');
  // Additive compatibility migrations for older withdrawal tables; existing rows are preserved.
  await pool.query(`ALTER TABLE withdrawals
   ADD COLUMN IF NOT EXISTS account_id BIGINT REFERENCES app_users(id),
@@ -337,7 +345,7 @@ app.post('/api/tasks/:id/claim',requireUser,async(req,res)=>{const client=await 
 
 // AdsGram Reward block endpoints. Separate from the existing Monetag/weekly ad systems.
 async function getAdsgramDailyCount(client,userId){
- // Every actual Task-button attempt consumes one of the user's 100 daily attempts,
+ // Every actual Task-button attempt consumes one of the user's 50 daily attempts,
  // including early returns and completed tasks that do not qualify for a reward.
  const q=await client.query(`SELECT COUNT(*)::int AS count
   FROM adsgram_ad_sessions
@@ -414,6 +422,44 @@ app.post('/api/adsgram/finish/:id',requireUser,async(req,res)=>{
   await c.query('COMMIT');res.json({status:'credited',reward:a.reward,attemptCounted:true});
  }catch(e){try{await c.query('ROLLBACK')}catch(_){}res.status(400).json({error:e.message||'Could not finish AdsGram attempt'})}
  finally{c.release()}
+});
+
+
+// AdsGram Interstitial video ads use their own daily counter and cooldown.
+async function getAdsgramVideoDailyCount(client,userId){
+ const q=await client.query(`SELECT COUNT(*)::int AS count FROM adsgram_video_sessions
+  WHERE user_id=$1 AND created_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')`,[userId]);
+ return Number(q.rows[0]?.count||0);
+}
+async function getAdsgramVideoCooldown(client,userId){
+ const q=await client.query(`SELECT GREATEST(0, CEIL(30-EXTRACT(EPOCH FROM (NOW()-finished_at))))::int AS seconds
+  FROM adsgram_video_sessions WHERE user_id=$1 AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1`,[userId]);
+ return Number(q.rows[0]?.seconds||0);
+}
+app.get('/api/adsgram/video/status',requireUser,async(req,res)=>{
+ try{const u=await getOrCreateUser(req.tgUser,'');const c=await pool.connect();try{
+  const [todayCount,cooldownSeconds]=await Promise.all([getAdsgramVideoDailyCount(c,u.id),getAdsgramVideoCooldown(c,u.id)]);
+  res.json({todayCount,cooldownSeconds,dailyLimit:ADSGRAM_VIDEO_DAILY_LIMIT,reward:ADSGRAM_VIDEO_REWARD.toString(),minimumSeconds:10});
+ }finally{c.release()}}catch(e){res.status(500).json({error:'Could not load AdsGram video status'})}
+});
+app.post('/api/adsgram/video/start',requireUser,async(req,res)=>{
+ const c=await pool.connect();try{const u=await getOrCreateUser(req.tgUser,'');await c.query('BEGIN');await c.query('SELECT id FROM app_users WHERE id=$1 FOR UPDATE',[u.id]);
+  await c.query(`UPDATE adsgram_video_sessions SET status='not_completed',finished_at=NOW() WHERE user_id=$1 AND status='pending' AND created_at<=NOW()-INTERVAL '10 minutes'`,[u.id]);
+  const todayCount=await getAdsgramVideoDailyCount(c,u.id);if(todayCount>=ADSGRAM_VIDEO_DAILY_LIMIT){await c.query('COMMIT');return res.status(429).json({error:'Daily video ad limit reached'})}
+  const cooldownSeconds=await getAdsgramVideoCooldown(c,u.id);if(cooldownSeconds>0){await c.query('COMMIT');return res.status(429).json({error:'Please wait '+cooldownSeconds+' seconds before the next video ad',cooldownSeconds})}
+  const pending=await c.query("SELECT 1 FROM adsgram_video_sessions WHERE user_id=$1 AND status='pending' AND created_at>NOW()-INTERVAL '10 minutes' LIMIT 1",[u.id]);if(pending.rowCount){await c.query('COMMIT');return res.status(409).json({error:'A video ad attempt is already active'})}
+  const sessionId=crypto.randomUUID();await c.query('INSERT INTO adsgram_video_sessions(id,user_id,reward) VALUES($1,$2,$3)',[sessionId,u.id,ADSGRAM_VIDEO_REWARD.toString()]);await c.query('COMMIT');res.json({sessionId,todayCount:todayCount+1,dailyLimit:ADSGRAM_VIDEO_DAILY_LIMIT});
+ }catch(e){try{await c.query('ROLLBACK')}catch(_){}res.status(500).json({error:'Could not start video ad'})}finally{c.release()}
+});
+app.post('/api/adsgram/video/started/:id',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const q=await pool.query("UPDATE adsgram_video_sessions SET started_at=COALESCE(started_at,NOW()) WHERE id=$1 AND user_id=$2 AND status='pending' RETURNING id",[req.params.id,u.id]);if(!q.rowCount)return res.status(404).json({error:'Video ad session not found'});res.json({ok:true})}catch(e){res.status(500).json({error:'Could not mark video ad as started'})}});
+app.post('/api/adsgram/video/finish/:id',requireUser,async(req,res)=>{
+ const c=await pool.connect();try{const u=await getOrCreateUser(req.tgUser,'');await c.query('BEGIN');await c.query('SELECT id FROM app_users WHERE id=$1 FOR UPDATE',[u.id]);
+  const q=await c.query(`SELECT *,CASE WHEN started_at IS NULL THEN 0 ELSE EXTRACT(EPOCH FROM (NOW()-started_at))*1000 END AS elapsed_ms FROM adsgram_video_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE`,[req.params.id,u.id]);
+  if(!q.rowCount)throw new Error('Video ad attempt not found');const a=q.rows[0];if(a.status==='credited'){await c.query('COMMIT');return res.json({status:'credited',reward:a.reward})}if(a.status!=='pending'){await c.query('COMMIT');return res.json({status:a.status})}
+  const elapsed=Number(a.elapsed_ms||0);if(req.body.completed!==true){await c.query("UPDATE adsgram_video_sessions SET status='not_completed',finished_at=NOW() WHERE id=$1",[a.id]);await c.query('COMMIT');return res.json({status:'not_completed',attemptCounted:true})}
+  if(!a.started_at||elapsed<ADSGRAM_VIDEO_MIN_MS){await c.query("UPDATE adsgram_video_sessions SET status='too_short',finished_at=NOW() WHERE id=$1",[a.id]);await c.query('COMMIT');return res.json({status:'too_short',attemptCounted:true,elapsedMs:Math.floor(elapsed)})}
+  await c.query("UPDATE adsgram_video_sessions SET status='credited',finished_at=NOW() WHERE id=$1",[a.id]);await c.query('UPDATE app_users SET balance=balance+$1,total_earned=total_earned+$1,valid_ads=valid_ads+1 WHERE id=$2',[a.reward,u.id]);await c.query('COMMIT');res.json({status:'credited',reward:a.reward,attemptCounted:true});
+ }catch(e){try{await c.query('ROLLBACK')}catch(_){}res.status(400).json({error:e.message||'Could not finish video ad'})}finally{c.release()}
 });
 
 app.post('/api/ads/start',requireUser,async(req,res)=>{try{const u=await getOrCreateUser(req.tgUser,'');const ymid=crypto.randomUUID().replace(/-/g,'');await pool.query('INSERT INTO ad_events(ymid,user_id,reward) VALUES($1,$2,$3)',[ymid,u.id,AD_REWARD.toString()]);res.json({ymid})}catch(e){res.status(500).json({error:'Could not start ad session'})}});
