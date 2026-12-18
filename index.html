@@ -39,7 +39,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer;border:0}.app{ma
   <div><strong id="adsgramCooldown">READY</strong><small>STATUS</small></div>
  </div>
  <div id="adsgramTaskWrap">
-  <adsgram-task id="adsgramTask" class="adsgram-task" data-block-id="task-66137" data-debug="false" data-debug-console="false">
+  <adsgram-task id="adsgramTask" class="adsgram-task locked" data-block-id="task-66137" data-debug="false" data-debug-console="false">
    <span slot="reward">Reward: 1,000,000 BABYDOGE</span>
    <div slot="button">OPEN TASK</div>
    <div slot="claim">CLAIM REWARD</div>
@@ -54,13 +54,13 @@ button,input,textarea,select{font:inherit}button{cursor:pointer;border:0}.app{ma
 <section id="tasks" class="page"><div class="section-title">Tasks & rewards</div><div class="tiny" style="margin:0 2px 15px">Complete available tasks to earn BABYDOGE. Telegram membership tasks are checked by the bot.</div><div id="taskList"><div class="empty">Loading tasks...</div></div></section>
 <section id="refer" class="page"><div class="section-title">Invite friends</div><div class="card"><div class="row"><div><div class="tiny">YOUR REFERRAL REWARD</div><div style="font-size:25px;font-weight:950;margin-top:6px">10,000,000</div><div class="tiny">BABYDOGE per valid new user</div></div><img class="logo-lg" id="referLogo" alt=""></div><div class="stats"><div class="stat"><small>TOTAL REFERRALS</small><strong id="refCount">0</strong></div><div class="stat"><small>PER REFERRAL</small><strong>10M</strong></div></div><label class="label">YOUR INVITE LINK</label><div class="copyrow"><input class="field" id="refLink" readonly value="Loading..."><button class="action" id="copyRef">COPY</button></div><button class="primary" style="margin-top:13px" id="shareRef">SHARE INVITE LINK</button><p class="tiny" id="refHelp">Only a newly registered Telegram account can count once. Self-referrals and duplicate accounts are not rewarded.</p></div></section>
 <section id="wallet" class="page"><div class="section-title">Withdraw BABYDOGE</div><div class="card"><div class="row"><div><div class="tiny">AVAILABLE BALANCE</div><div class="amount" id="walletBalance" style="margin-top:6px">0</div></div><span class="pill">MANUAL REVIEW</span></div><label class="label">BEP-20 WALLET ADDRESS</label><input class="field" id="walletAddress" placeholder="0x... wallet address" maxlength="100"><label class="label">AMOUNT TO WITHDRAW - MIN 40,000,000</label><input class="field" id="withdrawAmount" type="number" min="40,000,000" step="1" placeholder="40,000,000"><button class="primary" style="margin-top:16px" id="withdrawBtn">SUBMIT WITHDRAWAL</button><p class="tiny">Requests are reviewed manually. Submitting a request reserves the amount until an administrator approves or rejects it.</p></div><div class="section-title">My withdrawal requests</div><div id="withdrawList"><div class="empty">No withdrawal requests yet.</div></div></section>
-<section id="weekly" class="page"><div class="row"><div class="section-title" style="margin-top:12px">Weekly Contest</div><button class="action" id="leaderboardBtn">VIEW LEADERBOARD</button></div><div class="contest-box"><div class="balance-label">YOUR WEEKLY POINTS</div><div class="contest-total" id="weeklyPoints">0</div><div class="tiny">Your total contest points</div></div><div class="contest-box"><b>Weekly Contest Notice</b><p class="tiny" style="color:#e9def7">Watch ads and get points. Claim your place on the leaderboard. Complete the weekly target to qualify for weekly contest rewards.</p><button class="primary" id="weeklyWatch">WATCH ADS Ã‚Â· GET 1 POINT</button><p class="tiny">Keep the ad open for at least 15 seconds and return here.</p></div><div class="contest-box"><div class="row"><b>Weekly Qualification Target</b><b id="weeklyCount">0 / 700</b></div><div class="progress"><i id="weeklyProgress"></i></div><div class="tiny">Complete the 700 ads target before the week ends to qualify. Rewards are given only to qualified users.</div></div></section><section id="weeklyLeaderboard" class="page"><div class="row"><button class="action" id="backContest">BACK</button><div class="section-title">Weekly Contest</div></div><div class="contest-box" style="text-align:center"><div class="balance-label">PRICE POOL</div><div class="contest-total">2,500,000,000</div><b>2.5 Billion BABYDOGE</b></div><div class="card tablewrap"><table class="leader-table"><thead><tr><th>No.</th><th>User ID</th><th>Point</th><th>Reward</th></tr></thead><tbody id="leaderboardRows"><tr><td colspan="4">Loading...</td></tr></tbody></table></div><p class="tiny">Only qualified users can receive rewards. Only the top 2 positions receive the listed prize.</p></section><section id="profile" class="page"><div class="section-title">My profile</div><div class="card" style="text-align:center"><img class="logo-lg" id="profileLogo" alt=""><h2 id="profileName">Telegram User</h2><div class="tiny">YOUR USER ID</div><div style="font-size:20px;font-weight:950;letter-spacing:1px;margin:8px" id="userCode">-</div><button class="action" id="copyId">COPY USER ID</button></div><div class="card" id="profileMenu"></div></section>
+<section id="weekly" class="page"><div class="row"><div class="section-title" style="margin-top:12px">Weekly Contest</div><button class="action" id="leaderboardBtn">VIEW LEADERBOARD</button></div><div class="contest-box"><div class="balance-label">YOUR WEEKLY POINTS</div><div class="contest-total" id="weeklyPoints">0</div><div class="tiny">Your total contest points</div></div><div class="contest-box"><b>Weekly Contest Notice</b><p class="tiny" style="color:#e9def7">Watch ads and get points. Claim your place on the leaderboard. Complete the weekly target to qualify for weekly contest rewards.</p><button class="primary" id="weeklyWatch">WATCH ADS Ãƒâ€šÃ‚Â· GET 1 POINT</button><p class="tiny">Keep the ad open for at least 15 seconds and return here.</p></div><div class="contest-box"><div class="row"><b>Weekly Qualification Target</b><b id="weeklyCount">0 / 700</b></div><div class="progress"><i id="weeklyProgress"></i></div><div class="tiny">Complete the 700 ads target before the week ends to qualify. Rewards are given only to qualified users.</div></div></section><section id="weeklyLeaderboard" class="page"><div class="row"><button class="action" id="backContest">BACK</button><div class="section-title">Weekly Contest</div></div><div class="contest-box" style="text-align:center"><div class="balance-label">PRICE POOL</div><div class="contest-total">2,500,000,000</div><b>2.5 Billion BABYDOGE</b></div><div class="card tablewrap"><table class="leader-table"><thead><tr><th>No.</th><th>User ID</th><th>Point</th><th>Reward</th></tr></thead><tbody id="leaderboardRows"><tr><td colspan="4">Loading...</td></tr></tbody></table></div><p class="tiny">Only qualified users can receive rewards. Only the top 2 positions receive the listed prize.</p></section><section id="profile" class="page"><div class="section-title">My profile</div><div class="card" style="text-align:center"><img class="logo-lg" id="profileLogo" alt=""><h2 id="profileName">Telegram User</h2><div class="tiny">YOUR USER ID</div><div style="font-size:20px;font-weight:950;letter-spacing:1px;margin:8px" id="userCode">-</div><button class="action" id="copyId">COPY USER ID</button></div><div class="card" id="profileMenu"></div></section>
 </main></div>
 <nav class="nav" id="bottomNav">
 <button class="active" data-page="home"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></span>Home</button>
 <button data-page="tasks"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></span>Tasks</button>
 <button data-page="refer"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c.4-3.4 2.4-5 6-5s5.6 1.6 6 5M15 15c3.5-.4 5.4 1.2 6 4"/></svg></span>Refer</button>
-<button data-page="weekly" class="contest-nav"><span>Ã°Å¸Ââ€ </span>Weekly</button><button data-page="wallet"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M16 14h2"/></svg></span>Wallet</button>
+<button data-page="weekly" class="contest-nav"><span>ÃƒÂ°Ã…Â¸Ã‚ÂÃ¢â‚¬ </span>Weekly</button><button data-page="wallet"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M16 14h2"/></svg></span>Wallet</button>
 </nav>
 <div class="overlay" id="modalOverlay"><div class="modal"><h3 id="modalTitle">Notice</h3><p id="modalText" class="tiny"></p><button class="primary" id="modalOk">OK</button></div></div>
 <div class="toast" id="toast"></div>
@@ -160,7 +160,7 @@ $('watchBtn').onclick=async()=>{
   btn.textContent='WATCH ADS - GET 400,000 BABYDOGE';
  }
 };
-const WEEKLY_AD_URL='https://uplcm.com/4/12506237';async function loadWeekly(){try{const d=await api('/weekly');$('weeklyPoints').textContent=fmt(d.points);$('weeklyCount').textContent=fmt(d.ads)+' / 700';$('weeklyProgress').style.width=Math.min(100,d.ads/7)+'%'}catch(e){modal('Weekly contest unavailable',e.message)}}async function loadLeaderboard(){try{const d=await api('/weekly/leaderboard');$('leaderboardRows').innerHTML=d.rows.length?d.rows.map((u,i)=>`<tr><td>${i+1}</td><td>${esc(u.user_code)} ${u.qualified?'<span class="qualified">Ã¢Å“â€œ</span>':''}</td><td>${fmt(u.points)}</td><td><b>${i===0?'1,500,000,000':i===1?'1,000,000,000':'0'}</b></td></tr>`).join(''):'<tr><td colspan="4">No contest activity yet.</td></tr>'}catch(e){$('leaderboardRows').innerHTML=`<tr><td colspan="4">${esc(e.message)}</td></tr>`}}$('weeklyWatch').onclick=async()=>{if(adBusy)return;adBusy=true;const b=$('weeklyWatch');b.disabled=true;b.textContent='OPENING AD...';try{const started=await api('/weekly/start',{method:'POST',body:'{}'});const w=window.open(WEEKLY_AD_URL,'_blank');if(!w)throw new Error('Allow pop-ups to open the ad link.');w.opener=null;await new Promise(resolve=>{let left=document.hidden,done=false;const clean=()=>{document.removeEventListener('visibilitychange',vis);window.removeEventListener('focus',focus)};const finish=()=>{if(done||!left)return;done=true;clean();resolve()};const vis=()=>{if(document.hidden)left=true;else finish()};const focus=()=>{left=true;finish()};document.addEventListener('visibilitychange',vis);window.addEventListener('focus',focus)});const result=await api('/weekly/finish/'+encodeURIComponent(started.sessionId),{method:'POST',body:'{}'});await loadWeekly();modal(result.status==='credited'?'Point added':'No point added',result.status==='credited'?'+1 point added to your weekly contest total.':'Watch ads minimum 15 second.')}catch(e){modal('Ad unavailable',e.message)}finally{adBusy=false;b.disabled=false;b.textContent='WATCH ADS Ã‚Â· GET 1 POINT'}};
+const WEEKLY_AD_URL='https://uplcm.com/4/12506237';async function loadWeekly(){try{const d=await api('/weekly');$('weeklyPoints').textContent=fmt(d.points);$('weeklyCount').textContent=fmt(d.ads)+' / 700';$('weeklyProgress').style.width=Math.min(100,d.ads/7)+'%'}catch(e){modal('Weekly contest unavailable',e.message)}}async function loadLeaderboard(){try{const d=await api('/weekly/leaderboard');$('leaderboardRows').innerHTML=d.rows.length?d.rows.map((u,i)=>`<tr><td>${i+1}</td><td>${esc(u.user_code)} ${u.qualified?'<span class="qualified">ÃƒÂ¢Ã…â€œÃ¢â‚¬Å“</span>':''}</td><td>${fmt(u.points)}</td><td><b>${i===0?'1,500,000,000':i===1?'1,000,000,000':'0'}</b></td></tr>`).join(''):'<tr><td colspan="4">No contest activity yet.</td></tr>'}catch(e){$('leaderboardRows').innerHTML=`<tr><td colspan="4">${esc(e.message)}</td></tr>`}}$('weeklyWatch').onclick=async()=>{if(adBusy)return;adBusy=true;const b=$('weeklyWatch');b.disabled=true;b.textContent='OPENING AD...';try{const started=await api('/weekly/start',{method:'POST',body:'{}'});const w=window.open(WEEKLY_AD_URL,'_blank');if(!w)throw new Error('Allow pop-ups to open the ad link.');w.opener=null;await new Promise(resolve=>{let left=document.hidden,done=false;const clean=()=>{document.removeEventListener('visibilitychange',vis);window.removeEventListener('focus',focus)};const finish=()=>{if(done||!left)return;done=true;clean();resolve()};const vis=()=>{if(document.hidden)left=true;else finish()};const focus=()=>{left=true;finish()};document.addEventListener('visibilitychange',vis);window.addEventListener('focus',focus)});const result=await api('/weekly/finish/'+encodeURIComponent(started.sessionId),{method:'POST',body:'{}'});await loadWeekly();modal(result.status==='credited'?'Point added':'No point added',result.status==='credited'?'+1 point added to your weekly contest total.':'Watch ads minimum 15 second.')}catch(e){modal('Ad unavailable',e.message)}finally{adBusy=false;b.disabled=false;b.textContent='WATCH ADS Ãƒâ€šÃ‚Â· GET 1 POINT'}};
 $('withdrawBtn').onclick=async()=>{const address=$('walletAddress').value.trim(),amount=Number($('withdrawAmount').value);if(!/^0x[a-fA-F0-9]{40}$/.test(address))return modal('Invalid address','Enter a valid 42-character BEP-20 wallet address.');if(!Number.isSafeInteger(amount)||amount<MIN_WITHDRAW)return modal('Minimum withdrawal','Minimum withdrawal is 40,000,000 BABYDOGE.');try{await api('/withdrawals',{method:'POST',body:JSON.stringify({address,amount})});$('withdrawAmount').value='';toast('Withdrawal request submitted');await refresh();loadWithdrawals()}catch(e){modal('Withdrawal failed',e.message)}};
 $('copyRef').onclick=()=>copy($('refLink').value);$('shareRef').onclick=()=>{const url=state?.referral_link;if(!url){modal('Referral link unavailable','The admin must set TELEGRAM_APP_SHORT_NAME in the server environment and redeploy the app.');return;}if(tg?.openTelegramLink)tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(url)+'&text='+encodeURIComponent('Join BabyDoge Reward'));else if(navigator.share)navigator.share({url,text:'Join BabyDoge Reward'});else copy(url)};
 $('copyId').onclick=()=>copy($('userCode').textContent);
@@ -191,83 +191,216 @@ $('broadcast').onclick=async()=>{const message=$('broadcastText').value;if(!mess
 try{await req('/session');dashboard()}catch{login()}
 }
 
-// AdsGram Task block integration. Independent of the existing ad and weekly-contest systems.
+// AdsGram Task integration. Kept separate from the existing Monetag and weekly systems.
 const ADSGRAM_REWARD=1000000;
-let adsgramBusy=false, adsgramSessionId=null, adsgramStartPromise=null, adsgramTaskCompleted=false;
-let adsgramLeaving=false, adsgramFinalizing=false, adsgramUnavailable=false;
-const adsgramTask=$('adsgramTask');
-function renderAdsgramStatus(d){
- $('adsgramDaily').textContent=fmt(d.todayCount)+' / 100';
- const seconds=Math.max(0,Number(d.cooldownSeconds||0));
- $('adsgramCooldown').textContent=Number(d.todayCount)>=100?'LIMIT':(seconds>0?seconds+'s':'READY');
- if(Number(d.todayCount)>=100){$('adsgramHint').textContent='You have reached the daily limit of 100 AdsGram attempts. Try again tomorrow.';adsgramTask?.classList.add('locked')}
- else if(seconds>0){adsgramTask?.classList.add('locked');$('adsgramHint').textContent='Please wait '+seconds+' seconds before starting another AdsGram task.'}
- else{adsgramTask?.classList.remove('locked');if(!adsgramBusy)$('adsgramHint').textContent='Complete the AdsGram task. Returning before 15 seconds gives no reward, but the attempt still counts. 30-second cooldown after every attempt.'}
+const ADSGRAM_BLOCK_ID='task-66137'; // Replace only if AdsGram issues a new block ID.
+const ADSGRAM_SESSION_KEY='babydoge_adsgram_pending_session';
+let adsgramBusy=false, adsgramSessionId=null, adsgramStartPromise=null;
+let adsgramTaskCompleted=false, adsgramLeaving=false, adsgramFinalizing=false;
+let adsgramTask=null, adsgramPreviousCooldown=0, adsgramRetryUntil=0;
+let adsgramRecoveryChecked=false, adsgramPollBusy=false;
+
+function adsgramSetLocked(locked){
+ const el=adsgramTask||$('adsgramTask');
+ if(el)el.classList.toggle('locked',!!locked);
 }
-function showAdsgramUnavailable(){
- adsgramUnavailable=true;
- $('adsgramTaskWrap').style.display='none';
+function renderAdsgramStatus(d){
+ const today=Number(d.todayCount||0);
+ const serverCooldown=Math.max(0,Number(d.cooldownSeconds||0));
+ const localCooldown=Math.max(0,Math.ceil((adsgramRetryUntil-Date.now())/1000));
+ const seconds=Math.max(serverCooldown,localCooldown);
+ $('adsgramDaily').textContent=fmt(today)+' / 100';
+ $('adsgramCooldown').textContent=today>=100?'LIMIT':(adsgramBusy?'ACTIVE':(seconds>0?seconds+'s':'READY'));
+ if(today>=100){
+  $('adsgramHint').textContent='You have reached the daily limit of 100 AdsGram attempts. Try again tomorrow.';
+  adsgramSetLocked(true);
+ }else if(adsgramBusy){
+  $('adsgramHint').textContent='Your AdsGram task is active. Return to the app after completing it.';
+  adsgramSetLocked(true);
+ }else if(seconds>0){
+  $('adsgramHint').textContent='Please wait '+seconds+' seconds. A new AdsGram task will load automatically.';
+  adsgramSetLocked(true);
+ }else{
+  $('adsgramHint').textContent='Complete the AdsGram task. Returning before 15 seconds gives no reward, but the attempt still counts. A 30-second cooldown applies after every attempt.';
+  adsgramSetLocked(!customElements.get('adsgram-task'));
+ }
+ if(adsgramPreviousCooldown>0 && seconds===0 && !adsgramBusy) rebuildAdsgramTask();
+ adsgramPreviousCooldown=seconds;
+}
+function buildAdsgramTask(){
+ const el=document.createElement('adsgram-task');
+ el.id='adsgramTask';
+ el.className='adsgram-task locked';
+ el.setAttribute('data-block-id',ADSGRAM_BLOCK_ID);
+ el.setAttribute('data-debug','false');
+ el.setAttribute('data-debug-console','false');
+ el.innerHTML='<span slot="reward">Reward: 1,000,000 BABYDOGE</span><div slot="button">OPEN TASK</div><div slot="claim">CLAIM REWARD</div><div slot="done">COMPLETED</div>';
+ return el;
+}
+function bindAdsgramTask(el){
+ adsgramTask=el;
+ el.addEventListener('click',async()=>{
+  if(adsgramBusy||adsgramFinalizing)return;
+  try{await startAdsgramAttempt()}
+  catch(e){
+   adsgramBusy=false;
+   $('adsgramHint').textContent=e.message||'Could not start AdsGram task.';
+   await loadAdsgramStatus();
+  }
+ },true);
+ el.addEventListener('reward',async()=>{
+  adsgramTaskCompleted=true;
+  try{
+   if(!adsgramSessionId){
+    if(adsgramStartPromise)await adsgramStartPromise;
+   }
+   if(!adsgramSessionId)throw new Error('The AdsGram attempt could not be verified. Please try again.');
+   await finishAdsgramAttempt(true);
+  }catch(e){
+   $('adsgramHint').textContent=e.message||'Could not process AdsGram completion.';
+   adsgramBusy=false;
+   adsgramSetLocked(true);
+  }
+ });
+ el.addEventListener('onBannerNotFound',()=>adsgramHandleTaskError('No AdsGram task is available right now.'));
+ el.addEventListener('onError',()=>adsgramHandleTaskError('AdsGram could not load the task. Please try again after the cooldown.'));
+ el.addEventListener('onTooLongSession',()=>adsgramHandleTaskError('This AdsGram session expired. Please try again.'));
+}
+function rebuildAdsgramTask(){
+ if(adsgramBusy||adsgramFinalizing)return;
+ const wrap=$('adsgramTaskWrap');
+ if(!wrap)return;
+ const fresh=buildAdsgramTask();
+ const old=wrap.querySelector('adsgram-task');
+ if(old)old.replaceWith(fresh);else wrap.appendChild(fresh);
+ $('adsgramUnavailable').classList.remove('show');
+ $('adsgramUnavailable').style.display='none';
+ bindAdsgramTask(fresh);
+ if(customElements.get('adsgram-task'))adsgramSetLocked(false);
+}
+function adsgramHandleTaskError(message){
+ $('adsgramUnavailable').style.display='flex';
  $('adsgramUnavailable').classList.add('show');
- $('adsgramHint').textContent='No AdsGram task is available right now. Please try again later.';
+ $('adsgramUnavailable').innerHTML='<span>AdsGram task unavailable</span>';
+ $('adsgramHint').textContent=message;
+ adsgramSetLocked(true);
+ if(adsgramSessionId)finishAdsgramAttempt(false);
+ else{
+  adsgramRetryUntil=Date.now()+30000;
+  setTimeout(async()=>{
+   if(!adsgramBusy&&!adsgramFinalizing){
+    const d=await loadAdsgramStatus();
+    if(d && Number(d.cooldownSeconds||0)===0)rebuildAdsgramTask();
+   }
+  },30000);
+ }
+}
+async function recoverAdsgramAttempt(){
+ if(adsgramRecoveryChecked)return;
+ adsgramRecoveryChecked=true;
+ const saved=localStorage.getItem(ADSGRAM_SESSION_KEY);
+ if(!saved)return;
+ adsgramSessionId=saved;
+ adsgramBusy=true;
+ try{await finishAdsgramAttempt(false)}
+ catch(e){$('adsgramHint').textContent='An unfinished AdsGram attempt could not be closed. Please keep the app open and retry.'}
 }
 async function loadAdsgramStatus(){
- try{const d=await api('/adsgram/status');renderAdsgramStatus(d);return d}
- catch(e){$('adsgramHint').textContent=e.message;return null}
+ try{
+  const d=await api('/adsgram/status');
+  if(!adsgramRecoveryChecked)await recoverAdsgramAttempt();
+  renderAdsgramStatus(d);
+  return d;
+ }catch(e){
+  $('adsgramHint').textContent=e.message||'Could not load AdsGram status.';
+  adsgramSetLocked(true);
+  return null;
+ }
 }
 async function startAdsgramAttempt(){
  if(adsgramStartPromise)return adsgramStartPromise;
+ if(adsgramBusy||adsgramFinalizing)throw new Error('An AdsGram task is already active.');
  adsgramBusy=true;
+ adsgramSetLocked(true);
  adsgramStartPromise=(async()=>{
-  const status=await api('/adsgram/status');renderAdsgramStatus(status);
+  const status=await api('/adsgram/status');
+  const seconds=Math.max(0,Number(status.cooldownSeconds||0));
   if(Number(status.todayCount)>=100)throw new Error('Daily AdsGram limit reached.');
-  if(Number(status.cooldownSeconds)>0)throw new Error('Please wait '+status.cooldownSeconds+' seconds before the next attempt.');
+  if(seconds>0)throw new Error('Please wait '+seconds+' seconds before the next attempt.');
   const result=await api('/adsgram/start',{method:'POST',body:'{}'});
   adsgramSessionId=result.sessionId;
-  adsgramBusy=true;adsgramTaskCompleted=false;adsgramLeaving=(document.visibilityState==='hidden');
-  $('adsgramHint').textContent='AdsGram task started. Return after at least 15 seconds to be eligible for the reward.';
+  localStorage.setItem(ADSGRAM_SESSION_KEY,adsgramSessionId);
+  adsgramTaskCompleted=false;
+  adsgramLeaving=(document.visibilityState==='hidden');
+  $('adsgramHint').textContent='AdsGram task started. Return after completing the task. At least 15 seconds are required for the reward.';
   $('adsgramCooldown').textContent='ACTIVE';
   return adsgramSessionId;
  })();
- try{return await adsgramStartPromise}finally{adsgramStartPromise=null}
+ try{return await adsgramStartPromise}
+ catch(e){adsgramBusy=false;adsgramSetLocked(false);throw e}
+ finally{adsgramStartPromise=null}
 }
 async function finishAdsgramAttempt(completed){
  if(adsgramFinalizing||!adsgramSessionId)return;
  adsgramFinalizing=true;
  try{
   const id=adsgramSessionId;
-  const result=await api('/adsgram/finish/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({completed:completed===true})});
-  adsgramSessionId=null;adsgramBusy=false;adsgramTaskCompleted=false;adsgramLeaving=false;
-  await refresh();await loadAdsgramStatus();
+  const result=await api('/adsgram/finish/'+encodeURIComponent(id),{
+   method:'POST',body:JSON.stringify({completed:completed===true})
+  });
+  adsgramSessionId=null;
+  localStorage.removeItem(ADSGRAM_SESSION_KEY);
+  adsgramBusy=false;adsgramTaskCompleted=false;adsgramLeaving=false;
+  adsgramRetryUntil=Date.now()+30000;
+  await refresh();
+  const status=await api('/adsgram/status');
+  renderAdsgramStatus(status);
   if(result.status==='credited')modal('AdsGram Reward Added','+1,000,000 BABYDOGE has been added to your account.');
   else if(result.status==='too_short')modal('No Reward','You returned before 15 seconds. This attempt has still been counted toward your daily limit.');
   else if(result.status==='not_completed')modal('No Reward','The task was not completed. This attempt has still been counted toward your daily limit.');
   else if(result.status==='daily_limit')modal('Daily Limit Reached','You have reached the daily limit of 100 AdsGram attempts.');
   else modal('No Reward','This AdsGram attempt was not eligible for a reward.');
- }catch(e){$('adsgramHint').textContent=e.message||'Could not confirm AdsGram attempt.'}
- finally{adsgramFinalizing=false}
+ }catch(e){
+  $('adsgramHint').textContent=e.message||'Could not confirm AdsGram attempt. Please keep the app open and retry.';
+  adsgramSetLocked(true);
+  throw e;
+ }finally{adsgramFinalizing=false}
 }
-// The Task web component emits `reward` only after the advertised task is completed.
-// Its composed click event is captured to open a server-side attempt record before the user leaves.
-adsgramTask?.addEventListener('click',async()=>{
- if(adsgramBusy||adsgramFinalizing)return;
- try{await startAdsgramAttempt()}catch(e){adsgramBusy=false;modal('AdsGram',e.message||'Could not start AdsGram task.');await loadAdsgramStatus()}
-},true);
-adsgramTask?.addEventListener('reward',async()=>{
- adsgramTaskCompleted=true;
- try{if(!adsgramSessionId)await startAdsgramAttempt();adsgramTaskCompleted=true;await finishAdsgramAttempt(true)}catch(e){adsgramBusy=false;$('adsgramHint').textContent=e.message||'Could not process task completion.'}
-});
-adsgramTask?.addEventListener('onBannerNotFound',()=>{showAdsgramUnavailable();if(adsgramSessionId)finishAdsgramAttempt(false)});
-adsgramTask?.addEventListener('onError',()=>{showAdsgramUnavailable();$('adsgramHint').textContent='AdsGram could not load a task. Please try again later.';if(adsgramSessionId)finishAdsgramAttempt(false)});
-adsgramTask?.addEventListener('onTooLongSession',()=>{showAdsgramUnavailable();$('adsgramHint').textContent='This AdsGram session expired. Reopen the app and try again.';if(adsgramSessionId)finishAdsgramAttempt(false)});
 function adsgramReturned(){
  if(!adsgramBusy||!adsgramSessionId||adsgramTaskCompleted||adsgramFinalizing)return;
- // Give the AdsGram reward event a moment to arrive before recording an early return.
- setTimeout(()=>{if(adsgramBusy&&adsgramSessionId&&!adsgramTaskCompleted&&!adsgramFinalizing)finishAdsgramAttempt(false)},1500);
+ setTimeout(()=>{
+  if(adsgramBusy&&adsgramSessionId&&!adsgramTaskCompleted&&!adsgramFinalizing){
+   finishAdsgramAttempt(false).catch(()=>{});
+  }
+ },1500);
 }
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(adsgramBusy)adsgramLeaving=true}else if(adsgramLeaving)adsgramReturned()});
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='hidden'){if(adsgramBusy)adsgramLeaving=true}
+ else if(adsgramLeaving)adsgramReturned();
+});
 window.addEventListener('focus',()=>{if(adsgramLeaving)adsgramReturned()});
 window.addEventListener('pageshow',()=>{if(adsgramLeaving)adsgramReturned()});
-loadAdsgramStatus();
+
+(async()=>{
+ try{
+  await customElements.whenDefined('adsgram-task');
+  bindAdsgramTask($('adsgramTask'));
+  await loadAdsgramStatus();
+  adsgramSetLocked(false);
+  setInterval(async()=>{
+   if(adsgramPollBusy)return;
+   adsgramPollBusy=true;
+   try{
+    const d=await api('/adsgram/status');
+    renderAdsgramStatus(d);
+   }catch(_){}
+   finally{adsgramPollBusy=false}
+  },1000);
+ }catch(e){
+  $('adsgramHint').textContent='AdsGram is still loading. Please wait.';
+  adsgramSetLocked(true);
+ }
+})();
 
 boot();
 </script>
