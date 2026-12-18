@@ -191,9 +191,15 @@ const ADSGRAM_VIDEO_COOLDOWN=30;
 let videoBusy=false, videoFinalizing=false, videoSessionId=null, videoStartedPromise=null;
 let videoCooldownUntil=0, videoLastStatus=null, videoPollBusy=false, videoFinishPending=false, videoPendingCompleted=false;
 function renderVideoStatus(d){
- videoLastStatus=d;
+ if(d !== videoLastStatus){
+  videoLastStatus = d;
+  const serverCooldown = Number(d.cooldownSeconds || 0);
+  videoCooldownUntil = serverCooldown > 0
+   ? Date.now() + serverCooldown * 1000
+   : 0;
+ }
  const count=Number(d.todayCount||0);
- const cooldown=Math.max(Number(d.cooldownSeconds||0),Math.ceil((videoCooldownUntil-Date.now())/1000));
+ const cooldown=Math.max(0,Math.ceil((videoCooldownUntil-Date.now())/1000));
  $('videoDaily').textContent=fmt(count)+' / '+ADSGRAM_VIDEO_LIMIT;
  $('videoCooldown').textContent=count>=ADSGRAM_VIDEO_LIMIT?'LIMIT':videoBusy?'ACTIVE':cooldown>0?cooldown+'s':'READY';
  $('videoWatchBtn').disabled=videoBusy||videoFinalizing||count>=ADSGRAM_VIDEO_LIMIT||cooldown>0;
@@ -254,6 +260,14 @@ $('videoWatchBtn').onclick=async()=>{
   }
  }catch(e){videoBusy=false;videoSessionId=null;$('videoHint').textContent=e.message||'Could not start the video ad.';await loadVideoStatus()}
 };
+
+// Live countdown: update UI every second without API requests
+setInterval(() => {
+ if (videoLastStatus) {
+  renderVideoStatus(videoLastStatus);
+ }
+}, 1000);
+ 
 (async()=>{await loadVideoStatus();setInterval(async()=>{if(document.hidden||videoPollBusy||videoFinalizing||(videoBusy&&!videoFinishPending))return;if(videoFinishPending&&videoSessionId){await finishVideoAttempt(videoPendingCompleted);return}videoPollBusy=true;try{const d=await api('/adsgram/video/status');renderVideoStatus(d)}catch(_){}finally{videoPollBusy=false}},15000)})();
 
 boot();
