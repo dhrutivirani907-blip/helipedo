@@ -51,7 +51,7 @@ app.use(session({
   resave: false, saveUninitialized: false,
   cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: 8*60*60*1000 }
 }));
-const userLimiter = rateLimit({ windowMs: 60*1000, limit: 60, standardHeaders: true, legacyHeaders: false });
+const userLimiter = rateLimit({ windowMs: 60*1000, limit: 300, standardHeaders: true, legacyHeaders: false });
 app.use('/api', (req,res,next)=>{
  // Mini App account/referral responses must never be served from a stale browser cache.
  res.set('Cache-Control','no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -428,12 +428,12 @@ app.post('/api/adsgram/finish/:id',requireUser,async(req,res)=>{
 // AdsGram Interstitial video ads use their own daily counter and cooldown.
 async function getAdsgramVideoDailyCount(client,userId){
  const q=await client.query(`SELECT COUNT(*)::int AS count FROM adsgram_video_sessions
-  WHERE user_id=$1 AND created_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')`,[userId]);
+  WHERE user_id=$1 AND started_at IS NOT NULL AND created_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')`,[userId]);
  return Number(q.rows[0]?.count||0);
 }
 async function getAdsgramVideoCooldown(client,userId){
  const q=await client.query(`SELECT GREATEST(0, CEIL(30-EXTRACT(EPOCH FROM (NOW()-finished_at))))::int AS seconds
-  FROM adsgram_video_sessions WHERE user_id=$1 AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1`,[userId]);
+  FROM adsgram_video_sessions WHERE user_id=$1 AND started_at IS NOT NULL AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1`,[userId]);
  return Number(q.rows[0]?.seconds||0);
 }
 app.get('/api/adsgram/video/status',requireUser,async(req,res)=>{
