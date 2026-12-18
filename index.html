@@ -186,7 +186,7 @@ try{await req('/session');dashboard()}catch{login()}
 // AdsGram Interstitial video ads. The server clock starts only after AdsGram fires onStart.
 const ADSGRAM_VIDEO_BLOCK_ID='int-66287';
 const ADSGRAM_VIDEO_REWARD=5000000;
-const ADSGRAM_VIDEO_LIMIT=50;
+const ADSGRAM_VIDEO_LIMIT=20;
 const ADSGRAM_VIDEO_COOLDOWN=30;
 let videoBusy=false, videoFinalizing=false, videoSessionId=null, videoStartedPromise=null;
 let videoCooldownUntil=0, videoLastStatus=null, videoPollBusy=false, videoFinishPending=false, videoPendingCompleted=false;
@@ -203,7 +203,7 @@ function renderVideoStatus(d){
  $('videoDaily').textContent=fmt(count)+' / '+ADSGRAM_VIDEO_LIMIT;
  $('videoCooldown').textContent=count>=ADSGRAM_VIDEO_LIMIT?'LIMIT':videoBusy?'ACTIVE':cooldown>0?cooldown+'s':'READY';
  $('videoWatchBtn').disabled=videoBusy||videoFinalizing||count>=ADSGRAM_VIDEO_LIMIT||cooldown>0;
- if(count>=ADSGRAM_VIDEO_LIMIT)$('videoHint').textContent='You have reached the daily limit of 50 video ads. Please try again tomorrow.';
+ if(count>=ADSGRAM_VIDEO_LIMIT)$('videoHint').textContent='You have reached the daily limit of 20 video ads. Please try again tomorrow.';
  else if(videoBusy)$('videoHint').textContent='Your video ad is playing. Please wait until it closes or finishes.';
  else if(cooldown>0)$('videoHint').textContent='Please wait '+cooldown+' seconds before watching another video ad.';
  else $('videoHint').textContent='Watch for at least 10 seconds. Closing earlier gives no reward. A 30-second cooldown applies after each attempt.';
