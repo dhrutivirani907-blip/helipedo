@@ -18,7 +18,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const POSTBACK_SECRET = process.env.MONETAG_POSTBACK_SECRET;
 const AD_REWARD = 400000n, REF_REWARD = 10000000n, MIN_WITHDRAW = 40000000n;
-const ADSGRAM_REWARD = 5000000n, ADSGRAM_DAILY_LIMIT = 50, ADSGRAM_MIN_MS = 15000, ADSGRAM_COOLDOWN_SECONDS = 30;
+const ADSGRAM_REWARD = 3000000n, ADSGRAM_DAILY_LIMIT = 30, ADSGRAM_MIN_MS = 10000, ADSGRAM_COOLDOWN_SECONDS = 30;
 const ADSGRAM_VIDEO_REWARD = 5000000n, ADSGRAM_VIDEO_DAILY_LIMIT = 20, ADSGRAM_VIDEO_MIN_MS = 10000, ADSGRAM_VIDEO_COOLDOWN_SECONDS = 30;
 if (!process.env.DATABASE_URL || !BOT_TOKEN || !ADMIN_PASSWORD || !SESSION_SECRET) {
   console.warn('Missing required env vars. Set DATABASE_URL, TELEGRAM_BOT_TOKEN, ADMIN_PASSWORD and SESSION_SECRET in Render.');
@@ -345,7 +345,7 @@ app.post('/api/tasks/:id/claim',requireUser,async(req,res)=>{const client=await 
 
 // AdsGram Reward block endpoints. Separate from the existing Monetag/weekly ad systems.
 async function getAdsgramDailyCount(client,userId){
- // Every actual Task-button attempt consumes one of the user's 50 daily attempts,
+ // Every actual Task-button attempt consumes one of the user's 30 daily attempts,
  // including early returns and completed tasks that do not qualify for a reward.
  const q=await client.query(`SELECT COUNT(*)::int AS count
   FROM adsgram_ad_sessions
@@ -367,7 +367,7 @@ app.get('/api/adsgram/status',requireUser,async(req,res)=>{
   try{
    // This endpoint is polled while a task is active. Do not finalize pending attempts here.
    const [todayCount,cooldownSeconds]=await Promise.all([getAdsgramDailyCount(c,u.id),getAdsgramCooldown(c,u.id)]);
-   res.json({todayCount,cooldownSeconds,dailyLimit:ADSGRAM_DAILY_LIMIT,reward:ADSGRAM_REWARD.toString(),minimumSeconds:15});
+   res.json({todayCount,cooldownSeconds,dailyLimit:ADSGRAM_DAILY_LIMIT,reward:ADSGRAM_REWARD.toString(),minimumSeconds:10});
   }finally{c.release()}
  }catch(e){res.status(500).json({error:'Could not load AdsGram status'})}
 });
@@ -381,7 +381,7 @@ app.post('/api/adsgram/start',requireUser,async(req,res)=>{
   await c.query(`UPDATE adsgram_ad_sessions SET status='not_completed',finished_at=NOW()
    WHERE user_id=$1 AND status='pending' AND created_at<=NOW()-INTERVAL '10 minutes'`,[u.id]);
   const todayCount=await getAdsgramDailyCount(c,u.id);
-  if(todayCount>=ADSGRAM_DAILY_LIMIT){await c.query('COMMIT');return res.status(429).json({error:'Daily AdsGram attempt limit reached',status:'daily_limit'})}
+  if(todayCount>=ADSGRAM_DAILY_LIMIT){await c.query('COMMIT');return res.status(429).json({error:'Daily AdsGram task-attempt limit reached',status:'daily_limit'})}
   const cooldownSeconds=await getAdsgramCooldown(c,u.id);
   if(cooldownSeconds>0){await c.query('COMMIT');return res.status(429).json({error:'Please wait '+cooldownSeconds+' seconds before the next AdsGram attempt',status:'cooldown',cooldownSeconds})}
   const pending=await c.query("SELECT 1 FROM adsgram_ad_sessions WHERE user_id=$1 AND status='pending' AND created_at>NOW()-INTERVAL '10 minutes' LIMIT 1",[u.id]);
@@ -406,7 +406,7 @@ app.post('/api/adsgram/finish/:id',requireUser,async(req,res)=>{
   if(a.status!=='pending'){await c.query('COMMIT');return res.json({status:a.status})}
   const elapsed=Number(a.elapsed_ms||0);
   // A Task ad only produces the `reward` event after AdsGram confirms task completion.
-  // The 15-second minimum is an additional publisher rule checked using PostgreSQL time.
+  // The 10-second minimum is an additional publisher rule checked using PostgreSQL time.
   if(req.body.completed!==true){
    await c.query("UPDATE adsgram_ad_sessions SET status='not_completed',finished_at=NOW() WHERE id=$1",[a.id]);
    await c.query('COMMIT');
