@@ -34,7 +34,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer;border:0}.app{ma
 <div class="adsgram-card" id="adsgramVideoCard">
  <div class="row"><div><b>AdsGram Rewarded Video Ads</b><div class="tiny">Watch a rewarded video and earn BABYDOGE.</div></div><span class="pill">VIDEO ADS</span></div>
  <div class="adsgram-meta">
-  <div><strong>3,000,000</strong><small>PER VIDEO</small></div>
+  <div><strong>1,000,000</strong><small>PER VIDEO</small></div>
   <div><strong id="videoDaily">0 / 30</strong><small>TODAY</small></div>
   <div><strong id="videoCooldown">LOADING</strong><small>STATUS</small></div>
  </div>
@@ -186,7 +186,7 @@ try{await req('/session');dashboard()}catch{login()}
 // AdsGram Rewarded Video Ads. Reward requires AdsGram's completed rewarded-view result
 // and the server-verified minimum viewing duration.
 const ADSGRAM_VIDEO_BLOCK_ID='66610';
-const ADSGRAM_VIDEO_REWARD=3000000;
+const ADSGRAM_VIDEO_REWARD=1000000;
 const ADSGRAM_VIDEO_LIMIT=30;
 const ADSGRAM_VIDEO_COOLDOWN=30;
 const ADSGRAM_VIDEO_MIN_MS=15000;
@@ -218,7 +218,7 @@ async function finishVideoAttempt(completed){
   const result=await apiWithRetry('/adsgram/video/finish/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({completed:completed===true})},5);
   videoSessionId=null;videoBusy=false;videoStartedAt=0;videoStartedPromise=null;videoLastStatus=null;
   if(result.status==='credited'){
-   modal('Reward Received','+3,000,000 BABYDOGE has been added to your balance.');
+   modal('Reward Received','+1,000,000 BABYDOGE has been added to your balance.');
    try{await refresh()}catch(_){}
   }else if(result.status==='too_short'){
    modal('No Reward','Please watch the video ad for at least 15 seconds. Your attempt has been counted toward todayâ€™s limit.');
