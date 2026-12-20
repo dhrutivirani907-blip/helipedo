@@ -277,15 +277,31 @@ async function startRewardedVideoAd(){
  }
 }
 $('videoWatchBtn').onclick=startRewardedVideoAd;
+
 (async()=>{
  await loadVideoStatus();
  setInterval(async()=>{
   if(document.hidden||videoPollBusy||videoBusy||videoFinalizing)return;
-  videoPollBusy=true;try{const d=await api('/adsgram/video/status');renderVideoStatus(d)}catch(_){}finally{videoPollBusy=false;}
+  videoPollBusy=true;
+  try{
+   const d=await api('/adsgram/video/status');
+   renderVideoStatus(d);
+  }catch(_){}
+  finally{
+   videoPollBusy=false;
+  }
  },15000);
 })();
 
+// LIVE COOLDOWN TIMER - UPDATE EVERY SECOND
+setInterval(()=>{
+ if(videoLastStatus && !document.hidden){
+  renderVideoStatus(videoLastStatus);
+ }
+},1000);
+
 boot();
+
 </script>
 
 </body></html>
