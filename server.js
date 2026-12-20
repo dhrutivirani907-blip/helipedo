@@ -405,13 +405,8 @@ app.post('/api/adsgram/finish/:id',requireUser,async(req,res)=>{
   if(a.status==='credited'){await c.query('COMMIT');return res.json({status:'credited'})}
   if(a.status!=='pending'){await c.query('COMMIT');return res.json({status:a.status})}
   const elapsed=Number(a.elapsed_ms||0);
-  // A Task ad only produces the `reward` event after AdsGram confirms task completion.
-  // The 10-second minimum is an additional publisher rule checked using PostgreSQL time.
-  if(req.body.completed!==true){
-   await c.query("UPDATE adsgram_ad_sessions SET status='not_completed',finished_at=NOW() WHERE id=$1",[a.id]);
-   await c.query('COMMIT');
-   return res.json({status:'not_completed',attemptCounted:true});
-  }
+  // The server database clock is authoritative. A return before 10 seconds is rejected;
+  // a return after 10 seconds is credited even if Telegram missed the client SDK callback.
   if(elapsed<ADSGRAM_MIN_MS){
    await c.query("UPDATE adsgram_ad_sessions SET status='too_short',finished_at=NOW() WHERE id=$1",[a.id]);
    await c.query('COMMIT');
